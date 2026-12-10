@@ -12,7 +12,6 @@ publish = false
 crate-type = ["cdylib"]
 
 [features]
-pq = ["tsp_sdk/pq"]
 
 [dependencies]
 pyo3.workspace = true

@@ -19,7 +19,6 @@ fuzzing = ["dep:arbitrary"]
 demo = []
 test-utils = ["dep:tempfile"]
 nacl = ["essr"]
-pq = ["essr"]
 bench-callgrind = ["dep:gungraun"]
 bench-criterion = ["dep:criterion"]
 bench-network-timings = []
@@ -143,7 +142,7 @@ required-features = ["resolve", "bench-callgrind"]
 [[bench]]
 name = "guardrail_pq"
 harness = false
-required-features = ["pq", "resolve", "bench-callgrind"]
+required-features = ["resolve", "bench-callgrind"]
 
 [[bench]]
 name = "throughput"
@@ -158,7 +157,7 @@ required-features = ["resolve", "bench-criterion"]
 [[bench]]
 name = "throughput_pq"
 harness = false
-required-features = ["pq", "resolve", "bench-criterion"]
+required-features = ["resolve", "bench-criterion"]
 
 [[bench]]
 name = "throughput_report"

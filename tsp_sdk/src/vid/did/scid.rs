@@ -213,10 +213,20 @@ pub async fn create(
     transport: Url,
     context: ScidResolutionContext,
 ) -> Result<ScidCreateResult, VidError> {
+    create_with(area, transport, context, webvh::WebvhOptions::default()).await
+}
+
+/// [`create`] with explicit options for the `did:webvh` source, its key types among them.
+pub async fn create_with(
+    area: &std::sync::Arc<crate::SoftwareSecureArea>,
+    transport: Url,
+    context: ScidResolutionContext,
+    source_options: webvh::WebvhOptions,
+) -> Result<ScidCreateResult, VidError> {
     match (&context.source_method, &context.locator) {
         (ScidSourceMethod::Webvh, ScidLocator::Src(src)) => {
             let (source_private_vid, source_history, keys) =
-                webvh::create_webvh(area, src, transport).await?;
+                webvh::create_webvh_with(area, src, transport, source_options).await?;
             let source_did = source_private_vid.identifier().to_string();
             let presented_id = presented_did_from_source(&source_did)?;
             let source_vid = source_private_vid.vid().clone();

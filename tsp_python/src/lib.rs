@@ -712,11 +712,56 @@ impl From<tsp_sdk::ReceivedTspMessage> for FlatReceivedTspMessage {
 #[derive(Clone)]
 struct OwnedVid(tsp_sdk::OwnedVid);
 
+fn parse_key_types(
+    signature_key: &str,
+    encryption_key: &str,
+) -> PyResult<(
+    tsp_sdk::definitions::VidSignatureKeyType,
+    tsp_sdk::definitions::VidEncryptionKeyType,
+)> {
+    use tsp_sdk::definitions::{VidEncryptionKeyType, VidSignatureKeyType};
+    let sig = match signature_key {
+        "Ed25519" => VidSignatureKeyType::Ed25519,
+        "MlDsa65" => VidSignatureKeyType::MlDsa65,
+        other => {
+            return Err(PyException::new_err(format!(
+                "unknown signature key type {other}: expected Ed25519 or MlDsa65"
+            )));
+        }
+    };
+    let enc = match encryption_key {
+        "X25519" => VidEncryptionKeyType::X25519,
+        "MlKem768X25519" => VidEncryptionKeyType::MlKem768X25519,
+        other => {
+            return Err(PyException::new_err(format!(
+                "unknown encryption key type {other}: expected X25519 or MlKem768X25519"
+            )));
+        }
+    };
+    Ok((sig, enc))
+}
+
 #[pymethods]
 impl OwnedVid {
     #[staticmethod]
     fn new_did_peer(url: String) -> Self {
         OwnedVid(tsp_sdk::OwnedVid::new_did_peer(url.parse().unwrap()))
+    }
+
+    /// A `did:peer` with explicit key types: `signature_key` is `"Ed25519"` or `"MlDsa65"`,
+    /// `encryption_key` is `"X25519"` or `"MlKem768X25519"`.
+    #[staticmethod]
+    fn new_did_peer_with_key_types(
+        url: String,
+        signature_key: &str,
+        encryption_key: &str,
+    ) -> PyResult<Self> {
+        let (sig, enc) = parse_key_types(signature_key, encryption_key)?;
+        Ok(OwnedVid(tsp_sdk::OwnedVid::new_did_peer_with_key_types(
+            url.parse().map_err(py_exception)?,
+            sig,
+            enc,
+        )))
     }
 
     #[staticmethod]

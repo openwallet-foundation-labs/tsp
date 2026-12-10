@@ -166,8 +166,15 @@ pub trait SecureArea: Send + Sync {
 
     fn key_type(&self, name: &str) -> Result<KeyType, SecureAreaError>;
 
-    /// A signature over `data` by the key: 64 bytes for Ed25519, an ML-DSA-65 signature
-    /// otherwise.
+    /// A signature over `data` by the key: 64 bytes for Ed25519, 3309 bytes for ML-DSA-65.
+    ///
+    /// ML-DSA-65 is used as RFC 9964 section 5 fixes it for JOSE and COSE: pure ML-DSA
+    /// (FIPS 204 algorithm 2), never the pre-hash variant, with an empty context string. The
+    /// software area signs with the deterministic variant (FIPS 204 section 3.4); an
+    /// implementation that hedges with fresh randomness produces signatures the same
+    /// verifier accepts, so the choice is invisible on the wire. The TSP specification is
+    /// silent on these parameters; this is what the SDK does and what its test vectors
+    /// record.
     fn sign(&self, name: &str, data: &[u8]) -> Result<Vec<u8>, SecureAreaError>;
 
     /// The raw X25519 shared secret between the key and `other_public`.
@@ -541,6 +548,7 @@ impl SecureArea for SoftwareSecureArea {
             KeyType::MlDsa65 => {
                 let key = mldsa65_signing_key(&k.material)
                     .ok_or_else(|| SecureAreaError::Malformed(name.into()))?;
+                // the crate's `Signer` is pure ML-DSA, deterministic, empty context
                 Ok(ml_dsa::Signer::sign(&key, data).encode().to_vec())
             }
             _ => Err(SecureAreaError::WrongKeyType(name.into())),

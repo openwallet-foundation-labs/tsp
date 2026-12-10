@@ -105,7 +105,7 @@ impl From<VidSignatureKeyType> for KeyType {
     fn from(value: VidSignatureKeyType) -> Self {
         match value {
             VidSignatureKeyType::Ed25519 => KeyType::OKP,
-            VidSignatureKeyType::MlDsa65 => KeyType::APK,
+            VidSignatureKeyType::MlDsa65 => KeyType::AKP,
         }
     }
 }
@@ -113,7 +113,10 @@ impl From<VidSignatureKeyType> for KeyType {
 #[derive(Copy, Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
 pub enum KeyType {
     OKP,
-    APK,
+    /// The Algorithm Key Pair type of RFC 9964, which carries ML-DSA keys. Documents
+    /// published by earlier versions of this SDK spelt it `APK`; they still resolve.
+    #[serde(alias = "APK")]
+    AKP,
 
     // Unofficial placeholder as nothing is official is assigned yet
     X25519MlKem768,
@@ -273,7 +276,7 @@ fn find_first_key(
                             None
                         }
                     }
-                    KeyType::APK => {
+                    KeyType::AKP => {
                         if let Some(r#pub) = &method.public_key_jwk.r#pub {
                             Base64UrlUnpadded::decode_vec(r#pub)
                                 .map(|b| {
@@ -341,7 +344,7 @@ pub fn resolve_document(did_document: DidDocument, target_id: &str) -> Result<Vi
 
     let sig_key_type = match (sig_key_type, sig_curve, sig_alg) {
         (KeyType::OKP, Some(Curve::Ed25519), None) => VidSignatureKeyType::Ed25519,
-        (KeyType::APK, None, Some(Algorithm::MlDsa65)) => VidSignatureKeyType::MlDsa65,
+        (KeyType::AKP, None, Some(Algorithm::MlDsa65)) => VidSignatureKeyType::MlDsa65,
         _ => return Err(VidError::ResolveVid("Unsupported key type or curve")),
     };
 
@@ -397,8 +400,30 @@ pub fn create_did_web(
     domain: &str,
     transport: &str,
 ) -> (serde_json::Value, serde_json::Value, OwnedVid) {
+    create_did_web_with_key_types(
+        name,
+        domain,
+        transport,
+        crate::crypto::default_signature_key_type(),
+        crate::crypto::default_encryption_key_type(),
+    )
+}
+
+/// [`create_did_web`] for an explicit pair of key types.
+pub fn create_did_web_with_key_types(
+    name: &str,
+    domain: &str,
+    transport: &str,
+    sig_key_type: VidSignatureKeyType,
+    enc_key_type: VidEncryptionKeyType,
+) -> (serde_json::Value, serde_json::Value, OwnedVid) {
     let did = format!("did:web:{}:endpoint:{name}", domain.replace(":", "%3A"));
-    let private_vid = OwnedVid::bind(did, Url::parse(transport).unwrap());
+    let private_vid = OwnedVid::bind_with_key_types(
+        did,
+        Url::parse(transport).unwrap(),
+        sig_key_type,
+        enc_key_type,
+    );
     let private_doc = serde_json::to_value(&private_vid).unwrap();
     let did_doc = vid_to_did_document(private_vid.vid());
 
@@ -410,7 +435,6 @@ mod tests {
     use super::resolve_url;
     use crate::vid::error::VidError;
     use url::Url;
-    #[cfg(not(feature = "pq"))]
     use wasm_bindgen_test::wasm_bindgen_test;
 
     fn resolve_did_string(did: &str) -> Result<Url, VidError> {
@@ -439,7 +463,42 @@ mod tests {
         assert!(resolve_did_string("did:web:example.com:endpoint:user:user").is_ok());
     }
 
-    #[cfg(not(feature = "pq"))]
+    /// An ML-DSA-65 key is published as RFC 9964 has it, `kty` `AKP` with the key in `pub`,
+    /// and a document from before that fix, which spelt it `APK`, still resolves.
+    #[test]
+    #[wasm_bindgen_test]
+    fn an_ml_dsa_key_is_akp_and_the_old_apk_spelling_still_resolves() {
+        use crate::{
+            OwnedVid, VerifiedVid,
+            definitions::{VidEncryptionKeyType, VidSignatureKeyType},
+            vid::did::web::{DidDocument, resolve_document},
+            vid::vid_to_did_document,
+        };
+
+        let did = "did:web:example.com:endpoint:pq";
+        let owned = OwnedVid::bind_with_key_types(
+            did,
+            Url::parse("https://example.com/endpoint/pq").unwrap(),
+            VidSignatureKeyType::MlDsa65,
+            VidEncryptionKeyType::MlKem768X25519,
+        );
+        let document = vid_to_did_document(owned.vid());
+        let jwk = &document["verificationMethod"][0]["publicKeyJwk"];
+        assert_eq!(jwk["kty"], "AKP");
+        assert_eq!(jwk["alg"], "ML-DSA-65");
+        assert!(jwk.get("pub").is_some(), "the public key is in `pub`");
+
+        let parsed: DidDocument = serde_json::from_value(document.clone()).unwrap();
+        let resolved = resolve_document(parsed, did).unwrap();
+        assert_eq!(resolved.signature_key_type(), VidSignatureKeyType::MlDsa65);
+        assert_eq!(resolved.verifying_key(), owned.vid().verifying_key());
+
+        let legacy = document.to_string().replace("\"AKP\"", "\"APK\"");
+        let parsed: DidDocument = serde_json::from_str(&legacy).unwrap();
+        let resolved = resolve_document(parsed, did).unwrap();
+        assert_eq!(resolved.signature_key_type(), VidSignatureKeyType::MlDsa65);
+    }
+
     #[test]
     #[wasm_bindgen_test]
     fn test_resolve_document() {

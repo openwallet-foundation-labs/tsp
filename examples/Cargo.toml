@@ -14,7 +14,6 @@ bench = ["tsp_sdk/bench-network-timings"]
 nacl = ["tsp_sdk/nacl"]
 essr = ["tsp_sdk/essr"]
 use_local_certificate = ["tsp_sdk/use_local_certificate"]
-pq = ["tsp_sdk/pq"]
 
 [[bin]]
 name = "create-did-web"

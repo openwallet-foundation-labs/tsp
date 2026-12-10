@@ -594,7 +594,6 @@ impl AskarSecureStorage {
     }
 }
 
-#[cfg(not(feature = "pq"))]
 #[cfg(test)]
 mod test {
     use crate::{OwnedVid, RelationshipStatus, SecureStore, VerifiedVid};

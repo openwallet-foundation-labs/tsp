@@ -12,7 +12,7 @@ use tsp_sdk::{
     ReceivedRelationshipDelivery, ReceivedRelationshipForm, ReceivedTspMessage, RelationshipStatus,
     SecureStorage, SendOptions, VerifiedVid, Vid, cesr,
     crypto::PayloadConfidentiality,
-    definitions::Digest,
+    definitions::{Digest, VidEncryptionKeyType, VidSignatureKeyType},
     vid::{
         ResolutionContext, VerifyVidOptions, VidError,
         did::{
@@ -75,6 +75,26 @@ fn parse_confidentiality(value: &str) -> Result<PayloadConfidentiality, String> 
         "encrypt-sign" | "confidential" => Ok(PayloadConfidentiality::Confidential),
         "sign-only" | "signed-only" => Ok(PayloadConfidentiality::SignedOnly),
         _ => Err(format!("invalid confidentiality: {value}")),
+    }
+}
+
+fn parse_signature_key_type(value: &str) -> Result<VidSignatureKeyType, String> {
+    let normalized = value.to_ascii_lowercase().replace('_', "-");
+    match normalized.as_str() {
+        "ed25519" => Ok(VidSignatureKeyType::Ed25519),
+        "ml-dsa-65" | "mldsa65" => Ok(VidSignatureKeyType::MlDsa65),
+        _ => Err(format!("invalid signature key type: {value}")),
+    }
+}
+
+fn parse_encryption_key_type(value: &str) -> Result<VidEncryptionKeyType, String> {
+    let normalized = value.to_ascii_lowercase().replace('_', "-");
+    match normalized.as_str() {
+        "x25519" => Ok(VidEncryptionKeyType::X25519),
+        "mlkem768-x25519" | "x25519mlkem768" | "x25519-mlkem768" => {
+            Ok(VidEncryptionKeyType::MlKem768X25519)
+        }
+        _ => Err(format!("invalid encryption key type: {value}")),
     }
 }
 
@@ -168,6 +188,18 @@ enum Commands {
         src: Option<String>,
         #[arg(long)]
         peer_src: Option<String>,
+        #[arg(
+            long,
+            value_parser = parse_signature_key_type,
+            help = "The VID's signing key type: ed25519 (default) or ml-dsa-65"
+        )]
+        signature_key: Option<VidSignatureKeyType>,
+        #[arg(
+            long,
+            value_parser = parse_encryption_key_type,
+            help = "The VID's encryption key type: x25519 (default) or mlkem768-x25519"
+        )]
+        encryption_key: Option<VidEncryptionKeyType>,
     },
     #[command(
         about = "Update the DID:WEBVH: a new transport, new TSP keys, or both, as a new log entry"
@@ -817,12 +849,18 @@ async fn run() -> Result<(), Error> {
             source_method,
             src,
             peer_src,
+            signature_key,
+            encryption_key,
         } => {
             let transport = if let Some(address) = tcp {
                 Url::parse(&format!("tcp://{address}")).unwrap()
             } else {
                 Url::parse(&format!("https://{server}/endpoint/[vid_placeholder]",)).unwrap()
             };
+            let sig_key_type =
+                signature_key.unwrap_or_else(tsp_sdk::crypto::default_signature_key_type);
+            let enc_key_type =
+                encryption_key.unwrap_or_else(tsp_sdk::crypto::default_encryption_key_type);
 
             let (private_vid, metadata) = match r#type {
                 DidType::Web => (
@@ -833,12 +871,18 @@ async fn run() -> Result<(), Error> {
                         &username,
                         alias,
                         &client,
+                        sig_key_type,
+                        enc_key_type,
                     )
                     .await?,
                     None,
                 ),
                 DidType::Peer => {
-                    let private_vid = OwnedVid::new_did_peer(transport);
+                    let private_vid = OwnedVid::new_did_peer_with_key_types(
+                        transport,
+                        sig_key_type,
+                        enc_key_type,
+                    );
 
                     vid_wallet.set_alias(username, private_vid.identifier().to_string())?;
 
@@ -846,10 +890,15 @@ async fn run() -> Result<(), Error> {
                     (private_vid, None)
                 }
                 DidType::Webvh => {
-                    let (private_vid, history, keys) = tsp_sdk::vid::did::webvh::create_webvh(
+                    let (private_vid, history, keys) = tsp_sdk::vid::did::webvh::create_webvh_with(
                         vid_wallet.secure_area(),
                         &format!("{did_server}/endpoint/{username}"),
                         transport,
+                        tsp_sdk::vid::did::webvh::WebvhOptions {
+                            sig_key_type,
+                            enc_key_type,
+                            ..Default::default()
+                        },
                     )
                     .await?;
 
@@ -921,10 +970,15 @@ async fn run() -> Result<(), Error> {
                     let default_src = format!("{did_server}/endpoint/{username}");
                     let context =
                         build_create_scid_context(source_method, src, peer_src, Some(default_src))?;
-                    let result = tsp_sdk::vid::did::scid::create(
+                    let result = tsp_sdk::vid::did::scid::create_with(
                         vid_wallet.secure_area(),
                         transport,
                         context.clone(),
+                        tsp_sdk::vid::did::webvh::WebvhOptions {
+                            sig_key_type,
+                            enc_key_type,
+                            ..Default::default()
+                        },
                     )
                     .await?;
 
@@ -1839,6 +1893,7 @@ fn show_local(vids: &[ExportVid], aliases: &Aliases) -> Result<(), Error> {
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn create_did_web(
     did_server: &str,
     transport: Url,
@@ -1846,6 +1901,8 @@ async fn create_did_web(
     username: &str,
     alias: Option<String>,
     client: &reqwest::Client,
+    sig_key_type: VidSignatureKeyType,
+    enc_key_type: VidEncryptionKeyType,
 ) -> Result<OwnedVid, Error> {
     let did = format!(
         "did:web:{}:endpoint:{username}",
@@ -1864,7 +1921,7 @@ async fn create_did_web(
     )
     .unwrap();
 
-    let private_vid = OwnedVid::bind(&did, transport);
+    let private_vid = OwnedVid::bind_with_key_types(&did, transport, sig_key_type, enc_key_type);
     info!("created identity {}", private_vid.identifier());
 
     let response = client
@@ -1956,7 +2013,8 @@ fn show_relations(vids: &[ExportVid], vid: Option<String>, aliases: &Aliases) ->
             Base64::encode_string(vid.public_enckey.deref())
         );
         println!(
-            "\t public sign key: (Ed25519) {}",
+            "\t public sign key: ({:?}) {}",
+            vid.sig_key_type,
             Base64::encode_string(vid.public_sigkey.deref())
         );
         println!();

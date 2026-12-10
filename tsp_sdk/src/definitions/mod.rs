@@ -376,7 +376,8 @@ impl VidSignatureKeyType {
     fn jwk_key_type(self) -> &'static str {
         match self {
             VidSignatureKeyType::Ed25519 => "OKP",
-            VidSignatureKeyType::MlDsa65 => "APK",
+            // RFC 9964 section 4: the Algorithm Key Pair type, with the public key in `pub`
+            VidSignatureKeyType::MlDsa65 => "AKP",
         }
     }
 

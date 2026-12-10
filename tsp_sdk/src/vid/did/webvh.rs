@@ -8,6 +8,7 @@
 use crate::secure_area::ed25519_multikey;
 use crate::{
     OwnedVid, SecureArea, Vid,
+    definitions::{VidEncryptionKeyType, VidSignatureKeyType},
     vid::{
         VidError,
         did::web::{DidDocument, resolve_document},
@@ -275,6 +276,12 @@ pub struct WebvhOptions {
     pub watchers: Vec<String>,
     /// The `portable` parameter: whether the DID may later move to another web location.
     pub portable: bool,
+    /// The type of the VID's signing key, the one its TSP messages are signed with. Ed25519
+    /// unless chosen. This is the key the DID document publishes; the log's update keys are
+    /// Ed25519 whatever is chosen here, as `did:webvh` 1.0 permits only `eddsa-jcs-2022`.
+    pub sig_key_type: VidSignatureKeyType,
+    /// The type of the VID's encryption key. X25519 unless chosen.
+    pub enc_key_type: VidEncryptionKeyType,
 }
 
 /// Creates a default WebVH DID that can be used with TSP. The two update keys are made in
@@ -310,8 +317,8 @@ pub async fn create_webvh_with(
     let placeholder_did = webvh_url.to_string();
 
     // the VID's two keys, named by their public halves, under the placeholder for now
-    let sig_key_type = crate::crypto::default_signature_key_type();
-    let enc_key_type = crate::crypto::default_encryption_key_type();
+    let sig_key_type = options.sig_key_type;
+    let enc_key_type = options.enc_key_type;
     let sig = area.create_key(sig_key_type.into())?;
     let enc = area.create_key(enc_key_type.into())?;
     let placeholder_vid = crate::vid::Vid::new(
@@ -830,6 +837,7 @@ mod tests {
                 witnesses: vec!["did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK".into()],
                 watchers: vec![],
                 portable: true,
+                ..Default::default()
             },
         )
         .await
@@ -895,6 +903,7 @@ mod tests {
                 witnesses: vec!["did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK".into()],
                 watchers: vec!["https://watch.example".into()],
                 portable: true,
+                ..Default::default()
             },
         )
         .await

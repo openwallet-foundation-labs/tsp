@@ -126,14 +126,10 @@ mod async_store;
 #[cfg(feature = "async")]
 mod secure_storage;
 
-#[cfg(not(feature = "pq"))]
 #[cfg(feature = "async")]
 #[cfg(test)]
 mod test;
 
-// the vectors carry classical VIDs, so they are exercised on builds whose
-// default suites can open them
-#[cfg(not(feature = "pq"))]
 mod test_vectors;
 
 #[cfg(feature = "async")]
