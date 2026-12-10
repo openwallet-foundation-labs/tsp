@@ -21,10 +21,116 @@ use std::sync::Arc;
 use tsp_webvh::{Policy, Verifier, crypto::RustCrypto, write};
 use url::Url;
 
-/// Building and signing log entries: the crate's `write` module, as this module has always
-/// exposed it.
 pub use tsp_webvh::versions_of;
-pub use tsp_webvh::write as entry;
+
+/// Building and signing log entries, as this module has always exposed it: the crate's
+/// `write` module with the SDK's cryptography, and a signer that answers with the secure
+/// area's own error.
+pub mod entry {
+    use crate::{SecureAreaError, vid::VidError};
+    use serde_json::{Map, Value};
+    use std::cell::Cell;
+    use tsp_webvh::{crypto::RustCrypto, write};
+
+    pub use tsp_webvh::METHOD;
+    pub use tsp_webvh::write::{
+        first_parameters, format_utc, jcs, key_hash, multihash_b58, now, now_after, now_secs,
+        parse_utc, verification_method, witness_parameter,
+    };
+
+    /// Signs the hash data of a proof with the key the caller chose.
+    pub type Signer<'a> = dyn Fn(&[u8]) -> Result<Vec<u8>, SecureAreaError> + 'a;
+
+    /// The Data Integrity cryptosuite a key signs log entries with, or `None` for a key that
+    /// signs no log.
+    pub fn cryptosuite(key_type: crate::KeyType) -> Option<&'static str> {
+        match key_type {
+            crate::KeyType::Ed25519 => Some(tsp_webvh::Cryptosuite::EddsaJcs2022.as_str()),
+            crate::KeyType::MlDsa65 => Some(tsp_webvh::Cryptosuite::Mldsa65Jcs2024.as_str()),
+            crate::KeyType::X25519 | crate::KeyType::MlKem768X25519 => None,
+        }
+    }
+
+    /// Run `f` with a crate signer over `signer`; a refusal of the secure area comes back as
+    /// itself (`Ok`), anything else as the crate's error (`Err`).
+    fn with_signer<T>(
+        signer: &Signer<'_>,
+        f: impl FnOnce(&write::Signer<'_>) -> Result<T, tsp_webvh::Error>,
+    ) -> Result<T, Result<SecureAreaError, tsp_webvh::Error>> {
+        let refused: Cell<Option<SecureAreaError>> = Cell::new(None);
+        let crate_signer = |data: &[u8]| {
+            signer(data).map_err(|e| {
+                let text = e.to_string();
+                refused.set(Some(e));
+                tsp_webvh::Error::Signer(text)
+            })
+        };
+        f(&crate_signer).map_err(|e| match refused.take() {
+            Some(area) => Ok(area),
+            None => Err(e),
+        })
+    }
+
+    /// A proof over `document`, which must not already contain `proof`, by the key
+    /// `multikey`, whose signature `signer` provides; the cryptosuite follows the key's type.
+    pub fn proof(
+        document: &Map<String, Value>,
+        multikey: &str,
+        created: &str,
+        signer: &Signer<'_>,
+    ) -> Result<Value, SecureAreaError> {
+        with_signer(signer, |s| {
+            write::proof(&RustCrypto, document, multikey, created, s)
+        })
+        .map_err(|e| e.unwrap_or_else(|e| SecureAreaError::Malformed(e.to_string())))
+    }
+
+    /// Build and sign a first entry; see [`tsp_webvh::write::first_entry`].
+    pub fn first_entry(
+        placeholder_did: &str,
+        version_time: &str,
+        params: Map<String, Value>,
+        update_multikey: &str,
+        state: Map<String, Value>,
+        signer: &Signer<'_>,
+    ) -> Result<Value, VidError> {
+        with_signer(signer, |s| {
+            write::first_entry(
+                &RustCrypto,
+                placeholder_did,
+                version_time,
+                params,
+                update_multikey,
+                state,
+                s,
+            )
+        })
+        .map_err(|e| e.map_or_else(VidError::from, VidError::SecureArea))
+    }
+
+    /// Build and sign the entry after `previous`; see [`tsp_webvh::write::next_entry`].
+    pub fn next_entry(
+        previous: &Value,
+        version_time: &str,
+        params: Map<String, Value>,
+        state: Map<String, Value>,
+        update_multikey: &str,
+        signer: &Signer<'_>,
+    ) -> Result<Value, VidError> {
+        with_signer(signer, |s| {
+            write::next_entry(
+                &RustCrypto,
+                previous,
+                version_time,
+                params,
+                state,
+                update_multikey,
+                s,
+            )
+        })
+        .map_err(|e| e.map_or_else(VidError::from, VidError::SecureArea))
+    }
+}
 
 pub(crate) const SCHEME: &str = "webvh";
 
@@ -501,7 +607,9 @@ fn update_multikey(area: &dyn SecureArea, kid: &str) -> Result<String, VidError>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{KeyType, SecureArea, SoftwareSecureArea, definitions::VerifiedVid};
+    use crate::{
+        KeyType, SecureArea, SecureAreaError, SoftwareSecureArea, definitions::VerifiedVid,
+    };
     use serde_json::json;
     use std::sync::Arc;
 
@@ -846,15 +954,8 @@ mod tests {
         // the witness attests to the versionId, as the method's witness file carries it
         let mut attested = Map::new();
         attested.insert("versionId".into(), json!(version_id));
-        let signer = signer_for(area.as_ref(), &witness.name);
-        let proof = entry::proof(
-            &CRYPTO,
-            &attested,
-            &witness_multikey,
-            &entry::now(),
-            &signer,
-        )
-        .unwrap();
+        let signer = |data: &[u8]| area.sign(&witness.name, data);
+        let proof = entry::proof(&attested, &witness_multikey, &entry::now(), &signer).unwrap();
         assert_eq!(proof["cryptosuite"], "mldsa65-jcs-2024");
         let witness_file = json!([{ "versionId": version_id, "proof": [proof] }]).to_string();
 
@@ -964,20 +1065,22 @@ mod tests {
         let area = SoftwareSecureArea::new();
         let enc = area.create_key(KeyType::X25519).unwrap();
         let enc_multikey = update_multikey(&area, &enc.name).unwrap();
-        let signer = signer_for(&area, &enc.name);
+        let signer = |data: &[u8]| area.sign(&enc.name, data);
         assert!(matches!(
-            entry::proof(&CRYPTO, &Map::new(), &enc_multikey, &entry::now(), &signer),
-            Err(tsp_webvh::Error::Unsupported(_))
+            entry::proof(&Map::new(), &enc_multikey, &entry::now(), &signer),
+            Err(SecureAreaError::Malformed(_))
         ));
         assert!(matches!(
-            entry::proof(
-                &CRYPTO,
-                &Map::new(),
-                "zNotAMultikey",
-                &entry::now(),
-                &signer
-            ),
-            Err(tsp_webvh::Error::Unsupported(_))
+            entry::proof(&Map::new(), "zNotAMultikey", &entry::now(), &signer),
+            Err(SecureAreaError::Malformed(_))
+        ));
+        // a secure area's refusal comes back as itself
+        let ed = area.create_key(KeyType::Ed25519).unwrap();
+        let ed_multikey = update_multikey(&area, &ed.name).unwrap();
+        let refusing = |_: &[u8]| Err(SecureAreaError::WrongKeyType("refused".into()));
+        assert!(matches!(
+            entry::proof(&Map::new(), &ed_multikey, &entry::now(), &refusing),
+            Err(SecureAreaError::WrongKeyType(_))
         ));
     }
 }
