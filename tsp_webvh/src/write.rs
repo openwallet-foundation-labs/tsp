@@ -13,7 +13,18 @@ pub type Signer<'a> = dyn Fn(&[u8]) -> Result<Vec<u8>, Error> + 'a;
 
 /// The current time as the method writes it, whole seconds, UTC.
 pub fn now() -> String {
-    format_utc(chrono::Utc::now().timestamp())
+    format_utc(now_secs())
+}
+
+/// The current Unix time in seconds.
+pub fn now_secs() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
+/// A `versionTime` as Unix seconds, if it is RFC 3339 in UTC.
+pub fn parse_utc(text: &str) -> Option<i64> {
+    let t = chrono::DateTime::parse_from_rfc3339(text).ok()?;
+    (t.offset().local_minus_utc() == 0).then(|| t.timestamp())
 }
 
 /// Strictly after `previous`'s `versionTime`, and not in the future: a resolver refuses both.
@@ -35,7 +46,8 @@ pub fn now_after(previous: &Value) -> String {
     format_utc(now.max(prev + 1))
 }
 
-fn format_utc(secs: i64) -> String {
+/// Unix seconds as the method writes a time: `YYYY-MM-DDTHH:MM:SSZ`.
+pub fn format_utc(secs: i64) -> String {
     chrono::DateTime::from_timestamp(secs, 0)
         .map(|t| t.format("%Y-%m-%dT%H:%M:%SZ").to_string())
         .unwrap_or_default()

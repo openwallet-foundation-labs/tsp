@@ -212,6 +212,14 @@ impl WebvhDid {
         })
     }
 
+    /// The path segments percent-decoded: what the segments spell, for routing.
+    pub fn decoded_path(&self) -> Vec<String> {
+        self.path
+            .iter()
+            .map(|p| decode_once(p).unwrap_or_else(|_| p.clone()))
+            .collect()
+    }
+
     /// The DID as text, with the port as `%3A` and the SCID as given.
     pub fn to_did(&self) -> String {
         let mut s = format!("{SCHEME}{}:{}", self.scid, self.host);

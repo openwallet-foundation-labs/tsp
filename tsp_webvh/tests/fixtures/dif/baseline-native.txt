@@ -38,25 +38,25 @@ multiple-update-keys/java-eecc: PASS
 multiple-update-keys/python: PASS
 multiple-update-keys/rust: PASS
 multiple-update-keys/ts: PASS
-negative-cross-did-witness-replay/ts: PASS refused: the witness proofs do not satisfy the log: entry 2 has 0 of the 1 witness proofs it needs
-negative-did-key-body-fragment-mismatch/ts: PASS refused: a proof does not verify: entry 1: verificationMethod's fragment is not its key
+negative-cross-did-witness-replay/ts: PASS refused
+negative-did-key-body-fragment-mismatch/ts: PASS refused
 negative-dns-label-too-long/ts: SKIP url-only
-negative-duplicate-witness-ids/ts: PASS refused: the log does not validate: entry 1: witness did:key:z6Mkrv5Cm2XCLumMPTqooLTCw6YDf421d7VdTziwrZ8vNf4L is listed twice
+negative-duplicate-witness-ids/ts: PASS refused
 negative-fragment-leaks-into-domain/ts: SKIP url-only
 negative-lowercase-pct-port-ip/ts: SKIP url-only
 negative-path-traversal-did/ts: SKIP url-only
 negative-pct-encoded-ip-host/ts: SKIP url-only
 negative-pct-encoded-traversal/ts: SKIP url-only
-negative-portable-scid-swap/ts: PASS refused: the log does not validate: entry 2: state.id has another SCID
-negative-pre-rotation-omit-updatekeys/ts: PASS refused: the log does not validate: entry 2: pre-rotation is active but the entry has no updateKeys
+negative-portable-scid-swap/ts: PASS refused
+negative-pre-rotation-omit-updatekeys/ts: PASS refused
 negative-raw-unicode-domain/ts: SKIP url-only
-negative-scid-mismatch-genesis/ts: PASS refused: the log does not validate: the log's SCID QmV2V5CSzH5w9UF4rHHAdktXL93ounugmgV2LXVCx9s2i9 is not the DID's QmAttackerControlledScidThatDoesNotHashToAnything
-negative-unknown-method-version/ts: PASS refused: the log does not validate: entry 1: method did:webvh:99.0 is not did:webvh:1.0
-negative-versiontime-future/ts: PASS refused: the log does not validate: entry 2: versionTime is in the future
-negative-versiontime-non-monotonic/ts: PASS refused: the log does not validate: entry 2: versionTime is not after the previous entry's
-negative-witness-update-threshold-not-met/ts: PASS refused: the witness proofs do not satisfy the log: entry 2 has 1 of the 2 witness proofs it needs
-negative-wrong-cryptosuite/ts: PASS refused: a proof does not verify: entry 1: cryptosuite eddsa-rdfc-2022 is not admitted
-negative-zero-witness-threshold/ts: PASS refused: the log does not validate: entry 1: witness.threshold 0 is not 1 to 1
+negative-scid-mismatch-genesis/ts: PASS refused
+negative-unknown-method-version/ts: PASS refused
+negative-versiontime-future/ts: PASS refused
+negative-versiontime-non-monotonic/ts: PASS refused
+negative-witness-update-threshold-not-met/ts: PASS refused
+negative-wrong-cryptosuite/ts: PASS refused
+negative-zero-witness-threshold/ts: PASS refused
 portable/dart: PASS
 portable/java: PASS
 portable/java-eecc: PASS

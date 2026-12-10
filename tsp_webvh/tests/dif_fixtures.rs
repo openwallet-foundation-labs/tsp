@@ -81,7 +81,8 @@ async fn outcome<V: Verifier>(v: &V, f: &Fixture) -> String {
         .verify(&did, &f.log, f.witness.as_deref(), &Policy::default())
         .await
     {
-        Err(e) if expected_refusal => format!("PASS refused: {}", first_line(&e.to_string())),
+        // the reason is not recorded: its wording changes, the outcome must not
+        Err(_) if expected_refusal => "PASS refused".into(),
         Err(e) => format!("FAIL refused: {}", first_line(&e.to_string())),
         Ok(_) if expected_refusal => {
             format!(

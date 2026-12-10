@@ -283,3 +283,98 @@ async fn the_affinidi_backend_passes_every_scenario() {
 async fn the_native_verifier_passes_every_scenario() {
     exercise(&tsp_webvh::NativeVerifier::new()).await;
 }
+
+/// The incremental reader, entry by entry as a publisher appends, agrees with the whole-log
+/// verifier, and a publisher's single-version witness check holds.
+#[cfg(feature = "backend-native")]
+#[tokio::test]
+async fn the_reader_agrees_with_the_verifier() {
+    use tsp_webvh::{NativeVerifier, Reader, crypto::RustCrypto};
+    let (k1, k2, k3) = (
+        TestKey::generate(KeyType::Ed25519),
+        TestKey::generate(KeyType::MlDsa65),
+        TestKey::generate(KeyType::MlDsa65),
+    );
+    let witness = TestKey::generate(KeyType::MlDsa65);
+    let e1 = genesis(&k1, &k2, &[format!("did:key:{}", witness.multikey())]);
+    let e2 = handover(&e1, &k2, &k3, "https://example.com/b");
+    let attest = |e: &Value| {
+        let mut doc = Map::new();
+        doc.insert("versionId".into(), e["versionId"].clone());
+        let p = write::proof(
+            &RustCrypto,
+            &doc,
+            &witness.multikey(),
+            &write::now(),
+            &|d| witness.sign(d),
+        )
+        .unwrap();
+        json!({ "versionId": e["versionId"], "proof": [p] })
+    };
+    let witness_file = json!([attest(&e1), attest(&e2)]);
+
+    let now = write::now_secs();
+    let mut reader = Reader::first(RustCrypto, Policy::default(), &e1, now).unwrap();
+    assert_eq!(reader.versions().len(), 1);
+    assert_eq!(reader.update_keys(), [k1.multikey()]);
+    // the appended entry alone, as a server checks it, with only its own witness proof
+    reader.apply(&e2).unwrap();
+    reader
+        .check_witnesses(Some(&json!([attest(&e2)])), 2)
+        .unwrap();
+    assert!(
+        reader
+            .check_witnesses(Some(&json!([attest(&e1)])), 2)
+            .is_err()
+    );
+    reader.check_witnesses(Some(&witness_file), 1).unwrap();
+    assert_eq!(reader.tip().number, 2);
+    assert_eq!(reader.update_keys(), [k2.multikey()]);
+    assert_eq!(reader.witness().unwrap().threshold, 1);
+
+    let whole = NativeVerifier::new()
+        .at(now)
+        .verify(
+            &did_of(&e1),
+            &log_of(&[&e1, &e2]),
+            Some(&witness_file.to_string()),
+            &Policy::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reader.resolution(&did_of(&e1)).unwrap(), whole);
+    // a reader asked for another DID refuses, as the verifier does
+    assert!(reader.resolution("did:webvh:QmOther:example.com").is_err());
+    // a time before the entries refuses them
+    assert!(Reader::first(RustCrypto, Policy::default(), &e1, now - 3600).is_err());
+}
+
+/// Any document signed the way the method signs: who signed it, under which suite.
+#[test]
+fn a_documents_proofs_say_who_signed_it() {
+    use tsp_webvh::verify::proof;
+    let (ed, ml) = (
+        TestKey::generate(KeyType::Ed25519),
+        TestKey::generate(KeyType::MlDsa65),
+    );
+    let mut doc = Map::new();
+    doc.insert("hello".into(), json!("world"));
+    let p1 = write::proof(&RustCrypto, &doc, &ed.multikey(), &write::now(), &|d| {
+        ed.sign(d)
+    })
+    .unwrap();
+    let p2 = write::proof(&RustCrypto, &doc, &ml.multikey(), &write::now(), &|d| {
+        ml.sign(d)
+    })
+    .unwrap();
+    doc.insert("proof".into(), json!([p1, p2]));
+    let signed = proof::verify_all(&RustCrypto, &doc, &Policy::default().entry_suites).unwrap();
+    assert_eq!(signed[0].multikey, ed.multikey());
+    assert_eq!(signed[0].suite, Cryptosuite::EddsaJcs2022);
+    assert_eq!(signed[1].multikey, ml.multikey());
+    assert_eq!(signed[1].suite, Cryptosuite::Mldsa65Jcs2024);
+    // under 1.0's policy the ML-DSA-65 proof is refused, and a tampered document fails
+    assert!(proof::verify_all(&RustCrypto, &doc, &Policy::spec_1_0().entry_suites).is_err());
+    doc.insert("hello".into(), json!("there"));
+    assert!(proof::verify_all(&RustCrypto, &doc, &Policy::default().entry_suites).is_err());
+}

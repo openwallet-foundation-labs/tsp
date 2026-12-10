@@ -38,25 +38,25 @@ multiple-update-keys/java-eecc: PASS
 multiple-update-keys/python: PASS
 multiple-update-keys/rust: PASS
 multiple-update-keys/ts: PASS
-negative-cross-did-witness-replay/ts: PASS refused: the witness proofs do not satisfy the log: Witness proof threshold (1) was not met. Only (0) proofs were validated
-negative-did-key-body-fragment-mismatch/ts: PASS refused: the log does not validate: ValidationError: [version 1] No valid LogEntry found! Reason: ValidationError: Signing key (did:key:z6MkkHK1RWHkK3Exv6VUuK6foNUKia5nRyfbRgupcxN9HhW8#z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG) is not authorized
+negative-cross-did-witness-replay/ts: PASS refused
+negative-did-key-body-fragment-mismatch/ts: PASS refused
 negative-dns-label-too-long/ts: SKIP url-only
-negative-duplicate-witness-ids/ts: PASS refused: the log does not validate: ValidationError: [version 1] No valid LogEntry found! Reason: LogEntryError: Failed to validate parameters: ValidationError: Witness (did:key:z6Mkrv5Cm2XCLumMPTqooLTCw6YDf421d7VdTziwrZ8vNf4L) appears more than once in the witness list
+negative-duplicate-witness-ids/ts: PASS refused
 negative-fragment-leaks-into-domain/ts: SKIP url-only
 negative-lowercase-pct-port-ip/ts: SKIP url-only
 negative-path-traversal-did/ts: SKIP url-only
 negative-pct-encoded-ip-host/ts: SKIP url-only
 negative-pct-encoded-traversal/ts: SKIP url-only
-negative-portable-scid-swap/ts: PASS refused: the log does not validate: ValidationError: [version 2] Log truncated at 2-QmcwApe1Tx7fAgd84tUVyrmiaR9hNLLQJfrbdveUVLQRne: ValidationError: DID document id SCID (Some("QmAttackerChosenAfterPortabilityMove")) does not match parameters.scid (Some("QmSoujwhaNNgWGD3deyXDHoE3UTvnXJSeq925AR4kzoc9S")). Last valid entry: 1-QmakovVDuuoDiVHCzNScfzTHHEdvwQN3WshofC1br1LPXW.
-negative-pre-rotation-omit-updatekeys/ts: PASS refused: the log does not validate: ValidationError: [version 2] Log truncated at 2-QmRPTYaz3oqjVbC4cHLaHPqVjXKDNmLFAdvLFJEH5A5gTr: LogEntryError: Failed to validate parameters: ParametersError: updateKeys must be provided when previous entry committed nextKeyHashes (pre-rotation active). Last valid entry: 1-QmNhb1oxUua5QrZY9jLzEkU4z6yo3W4EdtbouaJQER4WCq.
+negative-portable-scid-swap/ts: PASS refused
+negative-pre-rotation-omit-updatekeys/ts: PASS refused
 negative-raw-unicode-domain/ts: SKIP url-only
-negative-scid-mismatch-genesis/ts: PASS refused: the log does not validate: ValidationError: [version 1] No valid LogEntry found! Reason: ValidationError: SCID (QmV2V5CSzH5w9UF4rHHAdktXL93ounugmgV2LXVCx9s2i9) does not match calculated SCID (QmWdbNee2s1vqhFLKwb2hxWyn8caoHwsiToCwN1GGjfwqB)
-negative-unknown-method-version/ts: PASS refused: the log does not validate: ValidationError: [version 1] No valid LogEntry found! Reason: ValidationError: SCID (QmV2V5CSzH5w9UF4rHHAdktXL93ounugmgV2LXVCx9s2i9) does not match calculated SCID (QmUjuS6pJv6tVbegaBq8DdewYguS4SdwR57Hs1jxws6TFW)
-negative-versiontime-future/ts: PASS refused: the log does not validate: ValidationError: [version 2] Log truncated at 2-QmcwjQdV4taRJstxa6UuDyv5gSTS2GrbDTXAaWcHR9abKs: LogEntryError: Signature verification failed: spec conformance check failed: Created date is in the future (beyond the 60s clock-skew allowance). Last valid entry: 1-Qme7MrtMydsarZEeqvYPfV39KFtW1bPzytSdF4QmTx4YJj.
-negative-versiontime-non-monotonic/ts: PASS refused: the log does not validate: ValidationError: [version 2] Log truncated at 2-QmdhRkrVjggG3Qf3JNWa78j5rz6BKhNbAFvUUk3YHE1Ebd: ValidationError: Current versionTime (1999-12-31T23:59:59Z) must be greater than previous versionTime (2000-01-02T00:00:00Z). Last valid entry: 1-QmadCRvjwM3bbTkq4yjpyZatRaG2tP42N7Em5NcFTQNkUh.
-negative-witness-update-threshold-not-met/ts: PASS refused: the witness proofs do not satisfy the log: Witness proof threshold (2) was not met. Only (1) proofs were validated
-negative-wrong-cryptosuite/ts: PASS refused: a proof does not verify: entry 1 carries a proof with cryptosuite eddsa-rdfc-2022, which the policy does not admit
-negative-zero-witness-threshold/ts: PASS refused: the log does not validate: ValidationError: [version 1] No valid LogEntry found! Reason: LogEntryError: Failed to validate parameters: ValidationError: Witness threshold must be 1 or more
+negative-scid-mismatch-genesis/ts: PASS refused
+negative-unknown-method-version/ts: PASS refused
+negative-versiontime-future/ts: PASS refused
+negative-versiontime-non-monotonic/ts: PASS refused
+negative-witness-update-threshold-not-met/ts: PASS refused
+negative-wrong-cryptosuite/ts: PASS refused
+negative-zero-witness-threshold/ts: PASS refused
 portable/dart: PASS
 portable/java: PASS
 portable/java-eecc: PASS

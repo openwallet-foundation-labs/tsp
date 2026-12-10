@@ -6,6 +6,8 @@ use crate::{Cryptosuite, Error, Resolution};
 pub mod affinidi;
 #[cfg(feature = "backend-native")]
 pub mod native;
+pub mod proof;
+pub mod witness;
 
 /// The verifier's policy: which cryptosuites it admits on log entries and on witness
 /// proofs. The place for judgments about suites, applied at verification time and changed

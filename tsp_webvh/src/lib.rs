@@ -29,4 +29,4 @@ pub use verify::{Policy, Verifier};
 #[cfg(feature = "backend-didwebvh-rs")]
 pub use verify::affinidi::AffinidiVerifier;
 #[cfg(feature = "backend-native")]
-pub use verify::native::NativeVerifier;
+pub use verify::native::{NativeVerifier, Reader, Version, WitnessList};
