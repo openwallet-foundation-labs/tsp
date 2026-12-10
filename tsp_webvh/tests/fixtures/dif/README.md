@@ -22,3 +22,13 @@ at, never silently accepted.
 - Every producer's resolver adds the implicit `#files` and `#whois` services to the
   document it returns; this crate returns the log's `state` as written, so the comparison
   sets those services aside. Whether the crate should add them is open.
+
+## Known differences in `baseline-native.txt`
+
+- `witness-update/rust`: the native verifier reports the witness list as the tip's
+  parameters leave it (the set that witnesses the next entry), as Python and TypeScript
+  do; `didwebvh-rs` reports the set that verified the tip entry. The choice and its reason
+  are in `specs/PQ_VID_HANDOFF.md`, section 18.
+- The seven `negative-*` URL-only scenarios are `SKIP` here as for every backend; the
+  `url` module they test is covered by `the_url_scenarios_pass`, which reads every
+  `resolve-did` step of every script (the four positive URL scenarios included).

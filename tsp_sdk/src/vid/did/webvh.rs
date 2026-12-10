@@ -18,7 +18,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::sync::Arc;
-use tsp_webvh::{AffinidiVerifier, Policy, Verifier, crypto::RustCrypto, write};
+use tsp_webvh::{Policy, Verifier, crypto::RustCrypto, write};
 use url::Url;
 
 /// Building and signing log entries: the crate's `write` module, as this module has always
@@ -65,9 +65,16 @@ pub struct UpdateResult {
     pub next_update_kid: String,
 }
 
-/// The implementation this SDK verifies logs with: the crate's default backend.
-fn verifier() -> AffinidiVerifier {
-    AffinidiVerifier
+/// The implementation this SDK verifies logs with: the crate's own verifier, or Affinidi's
+/// `didwebvh-rs` when the feature `webvh-didwebvh-rs` says so.
+#[cfg(not(feature = "webvh-didwebvh-rs"))]
+fn verifier() -> tsp_webvh::NativeVerifier {
+    tsp_webvh::NativeVerifier::new()
+}
+
+#[cfg(feature = "webvh-didwebvh-rs")]
+fn verifier() -> tsp_webvh::AffinidiVerifier {
+    tsp_webvh::AffinidiVerifier
 }
 
 /// The cryptosuites this SDK admits on log entries and witness proofs: the crate's default,

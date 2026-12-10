@@ -277,3 +277,9 @@ async fn exercise<V: Verifier>(v: &V) {
 async fn the_affinidi_backend_passes_every_scenario() {
     exercise(&tsp_webvh::AffinidiVerifier).await;
 }
+
+#[cfg(feature = "backend-native")]
+#[tokio::test]
+async fn the_native_verifier_passes_every_scenario() {
+    exercise(&tsp_webvh::NativeVerifier::new()).await;
+}

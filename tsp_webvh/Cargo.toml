@@ -12,7 +12,9 @@ rust-version.workspace = true
 publish = false
 
 [features]
-default = ["backend-didwebvh-rs"]
+default = ["backend-native"]
+# The crate's own verifier.
+backend-native = []
 # Verification by Affinidi's `didwebvh-rs`, hosted by DIF. `experimental-pqc` admits the
 # ML-DSA cryptosuites on log entries and witness proofs; the ML-DSA-65 suite among them is the
 # patch the workspace carries (see the workspace manifest).
@@ -30,6 +32,10 @@ chrono = { workspace = true }
 ed25519-dalek = { workspace = true }
 ml-dsa = { workspace = true }
 didwebvh-rs = { workspace = true, optional = true, features = ["experimental-pqc"] }
+
+# the verifier's clock: chrono reads it from JavaScript on wasm32
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+chrono = { workspace = true, features = ["wasmbind"] }
 
 [dev-dependencies]
 tokio = { workspace = true }

@@ -190,3 +190,59 @@ async fn run<V: Verifier>(v: &V, backend: &str) {
 async fn the_affinidi_backend_matches_its_dif_baseline() {
     run(&tsp_webvh::AffinidiVerifier, "didwebvh-rs").await;
 }
+
+#[cfg(feature = "backend-native")]
+#[tokio::test]
+async fn the_native_verifier_matches_its_dif_baseline() {
+    run(&tsp_webvh::NativeVerifier::new(), "native").await;
+}
+
+/// The URL scenarios: `resolve-did` steps in the scripts give a DID and either the
+/// `did.jsonl` URL it must map to or `invalidDid`. These test the crate's `url` module,
+/// which every backend shares, so they run once.
+#[test]
+fn the_url_scenarios_pass() {
+    let vectors = Path::new(FIXTURES).join("vectors");
+    let mut checked = 0;
+    for scenario in std::fs::read_dir(&vectors).unwrap() {
+        let scenario = scenario.unwrap().path();
+        let Ok(script) = std::fs::read_to_string(scenario.join("script.yaml")) else {
+            continue;
+        };
+        let name = scenario.file_name().unwrap().to_string_lossy().into_owned();
+        // a minimal reading of the script: each `- op: resolve-did` step's `did` and its
+        // `expectFetchUrl` or `expectError`
+        let mut did: Option<String> = None;
+        let yaml_value = |line: &str, key: &str| -> Option<String> {
+            line.trim()
+                .strip_prefix(key)
+                .map(|v| v.trim().trim_matches('"').to_string())
+        };
+        for line in script.lines() {
+            if let Some(d) = yaml_value(line, "did:") {
+                did = Some(d);
+            } else if let Some(expected) = yaml_value(line, "expectFetchUrl:") {
+                let d = did.take().expect("a did before expectFetchUrl");
+                let got = tsp_webvh::url::served_urls(&d)
+                    .unwrap_or_else(|e| panic!("{name}: {d} refused: {e}"))
+                    .log
+                    .to_string();
+                assert_eq!(got, expected, "{name}: {d}");
+                checked += 1;
+            } else if let Some(error) = yaml_value(line, "expectError:") {
+                let Some(d) = did.take() else { continue };
+                if error == "invalidDid" {
+                    assert!(
+                        matches!(
+                            tsp_webvh::url::served_urls(&d),
+                            Err(tsp_webvh::Error::InvalidDid(_))
+                        ),
+                        "{name}: {d} should be refused as an invalid DID"
+                    );
+                    checked += 1;
+                }
+            }
+        }
+    }
+    assert!(checked >= 20, "only {checked} URL steps found");
+}
