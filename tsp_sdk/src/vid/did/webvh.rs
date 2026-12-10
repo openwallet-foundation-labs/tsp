@@ -16,7 +16,7 @@ use crate::{
     },
 };
 use didwebvh_rs::{
-    DIDWebVHState,
+    DIDWebVHState, Multibase,
     log_entry::{LogEntryMethods, MetaData},
     url::WebVHURL,
 };
@@ -64,66 +64,81 @@ pub struct UpdateResult {
     pub next_update_kid: String,
 }
 
-pub async fn resolve(id: &str) -> Result<(Vid, serde_json::Value), VidError> {
-    let mut webvh = DIDWebVHState::default();
+fn strings(keys: Option<&Arc<Vec<Multibase>>>) -> Option<Vec<String>> {
+    keys.map(|keys| keys.iter().map(|k| k.to_string()).collect())
+}
 
-    let (log_entry, meta_data) = webvh.resolve(id, None).await?;
-    // didwebvh-rs 0.1.10, on a later entry that fails verification, resolves to the last
-    // valid entry with only a logged warning; the method requires an error. So the served
-    // log's last entry must be the one resolved, or the log has an entry that does not
-    // verify and the DID does not resolve.
-    let served_versions = served_versions(id).await?;
-    if served_versions.last().map(String::as_str) != Some(meta_data.version_id.as_str()) {
-        return Err(VidError::ResolveVid(
-            "the served log has an entry that does not verify",
-        ));
+/// The two files a `did:webvh` publishes, `did.jsonl` and, where there is one,
+/// `did-witness.json`, fetched from the DID's own URL. The SDK fetches them itself and hands
+/// them to the library's in-memory resolver, so one fetch serves verification, the served
+/// versions the key-state check compares against, and the watcher comparison (flow 5); the
+/// library's own network code, and its host policy, are not compiled in.
+async fn fetch_served(id: &str) -> Result<(String, Option<String>), VidError> {
+    let did_url = WebVHURL::parse_did_url(id)?;
+    let log_url = did_url
+        .get_http_url(Some("did.jsonl"))
+        .map_err(|e| VidError::WebVHError(format!("log URL: {e}")))?;
+    let log = reqwest::get(log_url.clone())
+        .await
+        .map_err(|e| VidError::Http(log_url.to_string(), e))?
+        .error_for_status()
+        .map_err(|e| VidError::Http(log_url.to_string(), e))?
+        .text()
+        .await
+        .map_err(|e| VidError::Http(log_url.to_string(), e))?;
+    let witness_url = did_url
+        .get_http_url(Some("did-witness.json"))
+        .map_err(|e| VidError::WebVHError(format!("witness URL: {e}")))?;
+    let witness = match reqwest::get(witness_url.clone()).await {
+        Ok(r) if r.status() == reqwest::StatusCode::NOT_FOUND => None,
+        Ok(r) => Some(
+            r.error_for_status()
+                .map_err(|e| VidError::Http(witness_url.to_string(), e))?
+                .text()
+                .await
+                .map_err(|e| VidError::Http(witness_url.to_string(), e))?,
+        ),
+        Err(e) => return Err(VidError::Http(witness_url.to_string(), e)),
+    };
+    Ok((log, witness))
+}
+
+/// Verify a copy of a `did:webvh` log, wherever it came from, and read the VID and its
+/// metadata out of it. The library refuses a log with an entry that does not verify, as the
+/// method requires, so what comes back is the whole log's tip or an error.
+async fn resolve_copy(
+    id: &str,
+    log: &str,
+    witness: Option<&str>,
+) -> Result<(Vid, serde_json::Value), VidError> {
+    let mut webvh = DIDWebVHState::default();
+    let (log_entry, meta_data) = webvh.resolve_log(id, log, witness).await?;
+    let served_versions = versions_of(log);
+    if served_versions.is_empty() {
+        return Err(VidError::ResolveVid("the served log has no entry"));
     }
     if meta_data.deactivated {
         // the method returns no document for a deactivated DID; the outcome is the DID's state
         return Err(VidError::Deactivated(id.to_string()));
     }
-    let watchers = meta_data.watchers.clone().unwrap_or_default();
     let did_doc: DidDocument = serde_json::from_value(log_entry.get_state().to_owned())?;
-
     let params = log_entry.get_parameters();
-
-    let update_keys = params.update_keys.as_ref().map(|keys| (**keys).clone());
-
-    let next_key_hashes = params
-        .next_key_hashes
-        .as_ref()
-        .map(|hashes| (**hashes).clone());
-
     let metadata = WebvhMetadata {
+        watchers: meta_data.watchers.clone().unwrap_or_default(),
+        update_keys: strings(params.update_keys.as_ref()),
+        next_key_hashes: strings(params.next_key_hashes.as_ref()),
         webvh_meta_data: meta_data,
-        update_keys,
-        next_key_hashes,
         served_versions,
-        watchers,
     };
-
     Ok((
         resolve_document(did_doc, id)?,
         serde_json::to_value(&metadata)?,
     ))
 }
 
-/// Every `versionId` of the log as served at the DID's URL, oldest first.
-async fn served_versions(id: &str) -> Result<Vec<String>, VidError> {
-    let url = WebVHURL::parse_did_url(id)?
-        .get_http_url(Some("did.jsonl"))
-        .map_err(|e| VidError::WebVHError(format!("log URL: {e}")))?;
-    let log = reqwest::get(url.clone())
-        .await
-        .map_err(|e| VidError::Http(url.to_string(), e))?
-        .text()
-        .await
-        .map_err(|e| VidError::Http(url.to_string(), e))?;
-    let versions = versions_of(&log);
-    if versions.is_empty() {
-        return Err(VidError::ResolveVid("the served log has no entry"));
-    }
-    Ok(versions)
+pub async fn resolve(id: &str) -> Result<(Vid, serde_json::Value), VidError> {
+    let (log, witness) = fetch_served(id).await?;
+    resolve_copy(id, &log, witness.as_deref()).await
 }
 
 /// The `versionId`s of a `did.jsonl`, oldest first; a line that is not an entry ends the
@@ -222,47 +237,7 @@ pub async fn resolve_from_watcher(
     };
     let witness = fetch(format!("{base}/witness?scid={scid}")).await?;
 
-    // the library resolves from files; the copy goes through two of them, briefly
-    let dir = std::env::temp_dir().join(format!("tsp-watcher-{}-{scid}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|e| VidError::WebVHError(e.to_string()))?;
-    let log_path = dir.join("did.jsonl");
-    let witness_path = dir.join("did-witness.json");
-    std::fs::write(&log_path, &log).map_err(|e| VidError::WebVHError(e.to_string()))?;
-    if let Some(w) = &witness {
-        std::fs::write(&witness_path, w).map_err(|e| VidError::WebVHError(e.to_string()))?;
-    }
-    let mut webvh = DIDWebVHState::default();
-    let outcome = webvh
-        .resolve_file(
-            id,
-            log_path.to_str().unwrap_or_default(),
-            witness.as_ref().and(witness_path.to_str()),
-        )
-        .await;
-    let _ = std::fs::remove_dir_all(&dir);
-    let (log_entry, meta_data) = outcome?;
-    let served_versions = versions_of(&log);
-    if served_versions.last().map(String::as_str) != Some(meta_data.version_id.as_str()) {
-        return Err(VidError::ResolveVid(
-            "the watcher's copy has an entry that does not verify",
-        ));
-    }
-    if meta_data.deactivated {
-        return Err(VidError::Deactivated(id.to_string()));
-    }
-    let did_doc: DidDocument = serde_json::from_value(log_entry.get_state().to_owned())?;
-    let params = log_entry.get_parameters();
-    let metadata = WebvhMetadata {
-        watchers: meta_data.watchers.clone().unwrap_or_default(),
-        update_keys: params.update_keys.as_ref().map(|keys| (**keys).clone()),
-        next_key_hashes: params.next_key_hashes.as_ref().map(|h| (**h).clone()),
-        webvh_meta_data: meta_data,
-        served_versions,
-    };
-    Ok((
-        resolve_document(did_doc, id)?,
-        serde_json::to_value(&metadata)?,
-    ))
+    resolve_copy(id, &log, witness.as_deref()).await
 }
 
 /// Options for the first log entry of a `did:webvh` beyond the keys: the parameters a host
@@ -411,8 +386,9 @@ pub async fn update(
                 "Couldn't get DID ID from updated DID Document".to_string(),
             ))?;
 
+    let (log, witness) = fetch_served(did_id).await?;
     let mut webvh = DIDWebVHState::default();
-    let (previous, _) = webvh.resolve(did_id, None).await?;
+    let (previous, _) = webvh.resolve_log(did_id, &log, witness.as_deref()).await?;
     let previous = serde_json::to_value(previous)?;
 
     update_after(area, &previous, updated_document, update_kid)

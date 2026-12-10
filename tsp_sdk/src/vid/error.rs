@@ -48,10 +48,10 @@ pub enum VidError {
 impl From<DIDWebVHError> for VidError {
     fn from(err: DIDWebVHError) -> Self {
         match err {
-            DIDWebVHError::NotFound => Self::ResolveVid("Not found"),
+            DIDWebVHError::NotFound(_) => Self::ResolveVid("Not found"),
             DIDWebVHError::DIDError(s) => Self::InvalidVid(s),
             DIDWebVHError::InvalidMethodIdentifier(_) => Self::ResolveVid("Method not supported"),
-            DIDWebVHError::UnsupportedMethod => Self::ResolveVid("Method not supported"),
+            DIDWebVHError::UnsupportedMethod(_) => Self::ResolveVid("Method not supported"),
             other => Self::WebVHError(other.to_string()),
         }
     }

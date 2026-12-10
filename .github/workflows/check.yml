@@ -48,7 +48,7 @@ jobs:
       # Pinned to the minimum supported version in the workspace manifest, and not `stable`.
       # Every other job here runs the newest compiler, so nothing establishes that the version
       # the workspace claims to support can build this at all.
-      - uses: dtolnay/rust-toolchain@1.88
+      - uses: dtolnay/rust-toolchain@1.95
       - uses: Swatinem/rust-cache@v2
       # The container image builds these three with no default features. Nothing else here does,
       # so code that only compiles with the defaults, or only on a newer compiler, passes every
