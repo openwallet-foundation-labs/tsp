@@ -6,6 +6,7 @@ use std::net::{TcpListener, TcpStream};
 use std::process::Command as StdCommand;
 use std::thread;
 use std::time::Duration;
+use tsp_sdk::definitions::{VidEncryptionKeyType, VidSignatureKeyType};
 use tsp_sdk::{AskarSecureStorage, AsyncSecureStore, RelationshipStatus, SecureStorage};
 
 struct WalletCleanupGuard;
@@ -39,6 +40,11 @@ fn random_string(n: usize) -> String {
 }
 
 fn create_wallet(alias: &str, did_type: &str) -> String {
+    create_wallet_with(alias, did_type, &[])
+}
+
+/// `create_wallet` with further `create` flags, such as the key types.
+fn create_wallet_with(alias: &str, did_type: &str, flags: &[&str]) -> String {
     let mut cmd: Command = tsp();
     let random_name = format!("test_wallet_{}", random_string(8));
     cmd.args([
@@ -49,12 +55,69 @@ fn create_wallet(alias: &str, did_type: &str) -> String {
         did_type,
         "--alias",
         alias,
-        random_name.as_str(),
     ])
+    .args(flags)
+    .arg(random_name.as_str())
     .assert()
     .success();
 
     random_name
+}
+
+/// The `did.jsonl` the DID server serves for a `did:webvh`, one entry per line.
+fn served_log(did: &str) -> Vec<serde_json::Value> {
+    let url = format!("{}l", tsp_sdk::vid::did::get_resolve_url(did).unwrap());
+    let runtime = tokio::runtime::Runtime::new().expect("Failed to create tokio runtime");
+    let text = runtime.block_on(async {
+        reqwest::get(&url)
+            .await
+            .expect("fetch did.jsonl")
+            .error_for_status()
+            .expect("did.jsonl is served")
+            .text()
+            .await
+            .expect("did.jsonl is text")
+    });
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).expect("a log entry is JSON"))
+        .collect()
+}
+
+/// Send `text` from `sender_alias` in `sender_wallet` to `receiver_did`, and receive it in
+/// `receiver_wallet`; the receiver is stopped by a timeout once the message has arrived.
+fn send_and_receive(
+    sender_wallet: &str,
+    sender_alias: &str,
+    receiver_wallet: &str,
+    receiver_did: &str,
+    text: &str,
+) {
+    thread::scope(|s| {
+        s.spawn(|| {
+            let mut cmd: Command = tsp();
+            cmd.args([
+                "--wallet",
+                sender_wallet,
+                "send",
+                "-s",
+                sender_alias,
+                "-r",
+                receiver_did,
+            ])
+            .write_stdin(text)
+            .assert()
+            .success();
+        });
+        s.spawn(|| {
+            let mut cmd: Command = tsp();
+            cmd.args(["--wallet", receiver_wallet, "receive", receiver_did])
+                .timeout(Duration::from_secs(2))
+                .assert()
+                .stdout(predicate::str::contains(text))
+                .failure();
+        });
+    });
 }
 
 /// The short form of a `did:peer:4`, which is how a VID is known once its
@@ -443,6 +506,104 @@ fn test_webvh_creation_key_rotation() {
             .failure();
         });
     });
+}
+
+/// A did:webvh whose message keys and log keys are ML-DSA-65, made, verified, used and
+/// rotated through the binary and the DID server, with the served log read back and its
+/// proofs' cryptosuites checked; then a classical did:webvh moved to ML-DSA-65 update keys
+/// with `update --update-key`.
+#[test]
+#[serial_test::serial(clean_wallet)]
+fn test_post_quantum_webvh_over_the_cli() {
+    let _cleanup = wallet_cleanup_guard();
+
+    // a post-quantum identity: message keys and log keys
+    let pq_wallet = create_wallet_with(
+        "pq",
+        "webvh",
+        &[
+            "--signature-key",
+            "ml-dsa-65",
+            "--encryption-key",
+            "mlkem768-x25519",
+            "--update-key",
+            "ml-dsa-65",
+        ],
+    );
+    let pq_did = print_did(&pq_wallet, "pq");
+    assert!(pq_did.starts_with("did:webvh:"), "{pq_did}");
+    let log = served_log(&pq_did);
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0]["proof"][0]["cryptosuite"], "mldsa65-jcs-2024");
+    assert_eq!(
+        log[0]["state"]["verificationMethod"][0]["publicKeyJwk"]["kty"],
+        "AKP"
+    );
+
+    // a classical receiver verifies it, resolving the log through the resolver, and
+    // learns the key types from the document
+    let receiver_wallet = create_wallet("bar", "web");
+    let bar_did = print_did(&receiver_wallet, "bar");
+    verify_did(&receiver_wallet, "pq", &pq_did);
+    let known = load_wallet(&receiver_wallet)
+        .export()
+        .expect("export the receiver's wallet")
+        .vids
+        .into_iter()
+        .find(|v| v.id == pq_did)
+        .expect("the receiver knows the post-quantum identity");
+    assert_eq!(known.sig_key_type, VidSignatureKeyType::MlDsa65);
+    assert_eq!(known.enc_key_type, VidEncryptionKeyType::MlKem768X25519);
+
+    // a message signed with ML-DSA-65 arrives
+    send_and_receive(
+        &pq_wallet,
+        "pq",
+        &receiver_wallet,
+        &bar_did,
+        "signed by a lattice",
+    );
+
+    // rotation keeps the type: the second entry is signed with ML-DSA-65 too
+    rotate_keys(&pq_wallet, "pq");
+    let log = served_log(&pq_did);
+    assert_eq!(log.len(), 2);
+    assert_eq!(log[1]["proof"][0]["cryptosuite"], "mldsa65-jcs-2024");
+    send_and_receive(
+        &pq_wallet,
+        "pq",
+        &receiver_wallet,
+        &bar_did,
+        "signed after rotating",
+    );
+
+    // a classical did:webvh moves to ML-DSA-65 update keys: the entry committing the
+    // first ML-DSA-65 key is still Ed25519-signed, the next is signed by the new key
+    let moving_wallet = create_wallet("mv", "webvh");
+    let mv_did = print_did(&moving_wallet, "mv");
+    assert_eq!(
+        served_log(&mv_did)[0]["proof"][0]["cryptosuite"],
+        "eddsa-jcs-2022"
+    );
+    let mut cmd: Command = tsp();
+    cmd.args([
+        "--wallet",
+        moving_wallet.as_str(),
+        "update",
+        "mv",
+        "--update-key",
+        "ml-dsa-65",
+    ])
+    .assert()
+    .success();
+    rotate_keys(&moving_wallet, "mv");
+    let log = served_log(&mv_did);
+    assert_eq!(log.len(), 3);
+    assert_eq!(log[1]["proof"][0]["cryptosuite"], "eddsa-jcs-2022");
+    assert_eq!(log[2]["proof"][0]["cryptosuite"], "mldsa65-jcs-2024");
+
+    // and a third party verifies the moved identity
+    verify_did(&receiver_wallet, "mv", &mv_did);
 }
 
 #[test]
