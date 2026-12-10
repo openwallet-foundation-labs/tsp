@@ -1,0 +1,56 @@
+{
+  "didDocument": {
+    "@context": "https://www.w3.org/ns/did/v1",
+    "id": "did:webvh:QmWXHHzJLKjhabA7Uzuf6x1iNPV8tnZUzutUyMPkdE57Ls:example.com",
+    "controller": "did:webvh:QmWXHHzJLKjhabA7Uzuf6x1iNPV8tnZUzutUyMPkdE57Ls:example.com",
+    "verificationMethod": [
+      {
+        "id": "did:webvh:QmWXHHzJLKjhabA7Uzuf6x1iNPV8tnZUzutUyMPkdE57Ls:example.com#P5RDjVJG",
+        "type": "Multikey",
+        "controller": "did:webvh:QmWXHHzJLKjhabA7Uzuf6x1iNPV8tnZUzutUyMPkdE57Ls:example.com",
+        "publicKeyMultibase": "z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG"
+      }
+    ],
+    "authentication": [
+      "did:webvh:QmWXHHzJLKjhabA7Uzuf6x1iNPV8tnZUzutUyMPkdE57Ls:example.com#P5RDjVJG"
+    ],
+    "assertionMethod": [
+      "did:webvh:QmWXHHzJLKjhabA7Uzuf6x1iNPV8tnZUzutUyMPkdE57Ls:example.com#z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG"
+    ],
+    "service": [
+      {
+        "id": "#linked-domain",
+        "type": "LinkedDomains",
+        "serviceEndpoint": "https://example.com"
+      },
+      {
+        "id": "#messaging",
+        "type": "DIDCommMessaging",
+        "serviceEndpoint": "https://example.com/didcomm"
+      },
+      {
+        "id": "did:webvh:QmWXHHzJLKjhabA7Uzuf6x1iNPV8tnZUzutUyMPkdE57Ls:example.com#files",
+        "type": "relativeRef",
+        "serviceEndpoint": "https://example.com/"
+      },
+      {
+        "@context": "https://identity.foundation/linked-vp/contexts/v1",
+        "id": "did:webvh:QmWXHHzJLKjhabA7Uzuf6x1iNPV8tnZUzutUyMPkdE57Ls:example.com#whois",
+        "type": "LinkedVerifiablePresentation",
+        "serviceEndpoint": "https://example.com/whois.vp"
+      }
+    ]
+  },
+  "didDocumentMetadata": {
+    "created": "2026-11-04T20:47:09Z",
+    "updated": "2026-11-04T20:47:10Z",
+    "versionId": "2-Qmf2saAqGrQ8ZsWLGoSUj64pse7h1cYyKUazVvKLH7yFzi",
+    "versionNumber": 2,
+    "versionTime": "2026-11-04T20:47:10Z",
+    "portable": false,
+    "scid": "QmWXHHzJLKjhabA7Uzuf6x1iNPV8tnZUzutUyMPkdE57Ls"
+  },
+  "didResolutionMetadata": {
+    "contentType": "application/did+ld+json"
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "didDocument" : {
+    "@context" : [ "https://www.w3.org/ns/did/v1", "https://w3id.org/security/multikey/v1" ],
+    "id" : "did:webvh:QmPRJQCapmiBg6mJANU7ziqphmN67g7qomEjVeWkcMk48M:example.com",
+    "controller" : "did:webvh:QmPRJQCapmiBg6mJANU7ziqphmN67g7qomEjVeWkcMk48M:example.com",
+    "assertionMethod" : [ ],
+    "keyAgreement" : [ ],
+    "capabilityDelegation" : [ ],
+    "capabilityInvocation" : [ ],
+    "verificationMethod" : [ {
+      "id" : "did:webvh:QmPRJQCapmiBg6mJANU7ziqphmN67g7qomEjVeWkcMk48M:example.com#P5RDjVJG",
+      "type" : "Multikey",
+      "controller" : "did:webvh:QmPRJQCapmiBg6mJANU7ziqphmN67g7qomEjVeWkcMk48M:example.com",
+      "publicKeyMultibase" : "z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG"
+    } ],
+    "authentication" : [ "did:webvh:QmPRJQCapmiBg6mJANU7ziqphmN67g7qomEjVeWkcMk48M:example.com#P5RDjVJG" ],
+    "service" : [ {
+      "id" : "#linked-domain",
+      "type" : "LinkedDomains",
+      "serviceEndpoint" : "https://example.com"
+    }, {
+      "id" : "#messaging",
+      "type" : "DIDCommMessaging",
+      "serviceEndpoint" : "https://example.com/didcomm"
+    }, {
+      "id" : "#files",
+      "type" : "relativeRef",
+      "serviceEndpoint" : "https://example.com/"
+    }, {
+      "@context" : "https://identity.foundation/linked-vp/contexts/v1",
+      "id" : "#whois",
+      "type" : "LinkedVerifiablePresentation",
+      "serviceEndpoint" : "https://example.com/whois.vp"
+    } ]
+  },
+  "didDocumentMetadata" : {
+    "created" : "2026-11-04T20:48:10Z",
+    "updated" : "2026-11-04T20:48:11Z",
+    "versionId" : "2-Qmafb29kN5kSqGjDRmNj65L3hzY3GZGW5J4VmJFqvENLuX",
+    "versionNumber" : 2,
+    "versionTime" : "2026-11-04T20:48:11Z",
+    "scid" : "QmPRJQCapmiBg6mJANU7ziqphmN67g7qomEjVeWkcMk48M"
+  },
+  "didResolutionMetadata" : {
+    "contentType" : "application/did+ld+json"
+  }
+}

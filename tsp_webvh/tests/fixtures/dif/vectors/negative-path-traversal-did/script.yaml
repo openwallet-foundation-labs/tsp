@@ -1,0 +1,8 @@
+description: "DID URL containing literal `..` path segments — must be rejected at parse"
+spec_ref: "https://identity.foundation/didwebvh/v1.0/#did-method-specific-identifier"
+negative: true
+
+steps:
+  - op: resolve-did
+    did: "did:webvh:QmUy89VrfryQ254CeHZzQfmcKqByPoKNGqYykP3SeXuegQ:example.com:..:..:admin"
+    expectError: invalidDid

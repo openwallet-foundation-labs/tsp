@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["tsp_sdk", "examples", "fuzz", "tsp_python", "tsp_javascript"]
+members = ["tsp_sdk", "tsp_webvh", "examples", "fuzz", "tsp_python", "tsp_javascript"]
 exclude = ["demo"]
 
 [workspace.package]
@@ -117,6 +117,7 @@ tower-http = { version = "0.6.2", features = ["cors"] }
 proptest = "1.6"
 
 tsp_sdk = { path = "./tsp_sdk", version = "0.16.0" }
+tsp_webvh = { path = "./tsp_webvh", version = "0.16.0" }
 
 # Carried while the ML-DSA-65 cryptosuite is proposed upstream (see specs/PQ_VID_HANDOFF.md
 # section 17): the two repositories are checked out beside this one with the patch applied.

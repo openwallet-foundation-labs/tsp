@@ -5357,7 +5357,6 @@ dependencies = [
  "criterion",
  "crypto_box",
  "crypto_secretbox",
- "didwebvh-rs",
  "ed25519-dalek 2.2.0",
  "futures",
  "getrandom 0.2.17",
@@ -5392,11 +5391,31 @@ dependencies = [
  "tokio-tungstenite 0.28.0",
  "tokio-util",
  "tracing",
+ "tsp_webvh",
  "typenum",
  "url",
  "wasm-bindgen-test",
  "x25519-dalek 2.0.1",
  "zeroize",
+]
+
+[[package]]
+name = "tsp_webvh"
+version = "0.16.0"
+dependencies = [
+ "bs58",
+ "chrono",
+ "didwebvh-rs",
+ "ed25519-dalek 2.2.0",
+ "ml-dsa",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "serde_json_canonicalizer 0.3.2",
+ "sha2 0.11.0",
+ "thiserror 2.0.20",
+ "tokio",
+ "url",
 ]
 
 [[package]]

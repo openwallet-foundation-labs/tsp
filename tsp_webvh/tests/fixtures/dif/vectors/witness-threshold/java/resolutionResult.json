@@ -1,0 +1,46 @@
+{
+  "didDocument": {
+    "@context": "https://www.w3.org/ns/did/v1",
+    "id": "did:webvh:QmPyFDNyBGBaTHZBaWT1qGmPie9sUYNSpeYJ8L8AHQ258A:example.com",
+    "controller": "did:webvh:QmPyFDNyBGBaTHZBaWT1qGmPie9sUYNSpeYJ8L8AHQ258A:example.com",
+    "verificationMethod": [
+      {
+        "id": "did:webvh:QmPyFDNyBGBaTHZBaWT1qGmPie9sUYNSpeYJ8L8AHQ258A:example.com#z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG",
+        "type": "Multikey",
+        "controller": "did:webvh:QmPyFDNyBGBaTHZBaWT1qGmPie9sUYNSpeYJ8L8AHQ258A:example.com",
+        "publicKeyMultibase": "z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG"
+      }
+    ],
+    "authentication": [
+      "did:webvh:QmPyFDNyBGBaTHZBaWT1qGmPie9sUYNSpeYJ8L8AHQ258A:example.com#z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG"
+    ],
+    "assertionMethod": [
+      "did:webvh:QmPyFDNyBGBaTHZBaWT1qGmPie9sUYNSpeYJ8L8AHQ258A:example.com#z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG"
+    ],
+    "service": [
+      {
+        "id": "did:webvh:QmPyFDNyBGBaTHZBaWT1qGmPie9sUYNSpeYJ8L8AHQ258A:example.com#files",
+        "type": "relativeRef",
+        "serviceEndpoint": "https://example.com/"
+      },
+      {
+        "@context": "https://identity.foundation/linked-vp/contexts/v1",
+        "id": "did:webvh:QmPyFDNyBGBaTHZBaWT1qGmPie9sUYNSpeYJ8L8AHQ258A:example.com#whois",
+        "type": "LinkedVerifiablePresentation",
+        "serviceEndpoint": "https://example.com/whois.vp"
+      }
+    ]
+  },
+  "didDocumentMetadata": {
+    "created": "2026-11-04T20:47:09Z",
+    "updated": "2026-11-04T20:47:09Z",
+    "versionId": "1-QmSySSmDzDF3nfAcAho5gCFRvXDUK3HkZdb2MiyVT3HDP3",
+    "versionNumber": 1,
+    "versionTime": "2026-11-04T20:47:09Z",
+    "portable": false,
+    "scid": "QmPyFDNyBGBaTHZBaWT1qGmPie9sUYNSpeYJ8L8AHQ258A"
+  },
+  "didResolutionMetadata": {
+    "contentType": "application/did+ld+json"
+  }
+}

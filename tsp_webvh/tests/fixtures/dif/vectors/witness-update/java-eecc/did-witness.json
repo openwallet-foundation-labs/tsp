@@ -1,0 +1,35 @@
+[ {
+  "versionId" : "1-QmVyrERwhdDsZch5oFYrY4DQkbr7t1bD6YPXkEG3ig3n2h",
+  "proof" : [ {
+    "type" : "DataIntegrityProof",
+    "cryptosuite" : "eddsa-jcs-2022",
+    "verificationMethod" : "did:key:z6Mkrv5Cm2XCLumMPTqooLTCw6YDf421d7VdTziwrZ8vNf4L#z6Mkrv5Cm2XCLumMPTqooLTCw6YDf421d7VdTziwrZ8vNf4L",
+    "created" : "2026-11-04T20:48:10Z",
+    "proofPurpose" : "assertionMethod",
+    "proofValue" : "z25ejbz7xY8Cq3YoZh8WW3i445USCrFUpbVE8pcmk8zG5uNMByY2WQ3WgTcNc6SJicH6fsBsTV3BNLuXg4C6R522k"
+  }, {
+    "type" : "DataIntegrityProof",
+    "cryptosuite" : "eddsa-jcs-2022",
+    "verificationMethod" : "did:key:z6MkjnHi6KJKx625x56sxudLoKdDVDABJ5VHHdXRFPUea7NP#z6MkjnHi6KJKx625x56sxudLoKdDVDABJ5VHHdXRFPUea7NP",
+    "created" : "2026-11-04T20:48:10Z",
+    "proofPurpose" : "assertionMethod",
+    "proofValue" : "z5TEMWKTbDb9tZUytDTyvtU6pq6vVswXRYM2Bz4Ed9NMF9ouMvhUJ9J6XtMJ24ZFg1z3cxMYJVtm6pJp1RVQSbCKe"
+  } ]
+}, {
+  "versionId" : "2-QmNz8LJPGCDr6ZDzc8UkRcCmFpdfsmS5UwRUgtDyaZ4rqh",
+  "proof" : [ {
+    "type" : "DataIntegrityProof",
+    "cryptosuite" : "eddsa-jcs-2022",
+    "verificationMethod" : "did:key:z6Mkrv5Cm2XCLumMPTqooLTCw6YDf421d7VdTziwrZ8vNf4L#z6Mkrv5Cm2XCLumMPTqooLTCw6YDf421d7VdTziwrZ8vNf4L",
+    "created" : "2026-11-04T20:48:10Z",
+    "proofPurpose" : "assertionMethod",
+    "proofValue" : "z4Vq1so5XbzHPa8srENmnKYntM8e4Ka8fGPzr6gHmcMRqyNPG9u5WoJGnGyUCoVrd8zUBbHu1EDbceB3xvrMfNCxW"
+  }, {
+    "type" : "DataIntegrityProof",
+    "cryptosuite" : "eddsa-jcs-2022",
+    "verificationMethod" : "did:key:z6MkjnHi6KJKx625x56sxudLoKdDVDABJ5VHHdXRFPUea7NP#z6MkjnHi6KJKx625x56sxudLoKdDVDABJ5VHHdXRFPUea7NP",
+    "created" : "2026-11-04T20:48:10Z",
+    "proofPurpose" : "assertionMethod",
+    "proofValue" : "z35oa8fPUeMTgDpKuBbEuvjL9QYwPRB4J1ACvohcshvWqva9HnpWE4qmStFo8XiohZt9Zeh9hsaBoz8h4fSjAetPB"
+  } ]
+} ]

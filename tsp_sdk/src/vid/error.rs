@@ -1,6 +1,3 @@
-#[cfg(feature = "resolve")]
-use didwebvh_rs::DIDWebVHError;
-
 #[derive(thiserror::Error, Debug)]
 pub enum VidError {
     #[cfg(feature = "resolve")]
@@ -44,14 +41,12 @@ pub enum VidError {
 }
 
 #[cfg(feature = "resolve")]
-// Convert WebVH Errors to VidError
-impl From<DIDWebVHError> for VidError {
-    fn from(err: DIDWebVHError) -> Self {
+impl From<tsp_webvh::Error> for VidError {
+    fn from(err: tsp_webvh::Error) -> Self {
         match err {
-            DIDWebVHError::NotFound(_) => Self::ResolveVid("Not found"),
-            DIDWebVHError::DIDError(s) => Self::InvalidVid(s),
-            DIDWebVHError::InvalidMethodIdentifier(_) => Self::ResolveVid("Method not supported"),
-            DIDWebVHError::UnsupportedMethod(_) => Self::ResolveVid("Method not supported"),
+            tsp_webvh::Error::NotFound(_) => Self::ResolveVid("Not found"),
+            tsp_webvh::Error::InvalidDid(s) => Self::InvalidVid(s),
+            tsp_webvh::Error::Unsupported(_) => Self::ResolveVid("Method not supported"),
             other => Self::WebVHError(other.to_string()),
         }
     }

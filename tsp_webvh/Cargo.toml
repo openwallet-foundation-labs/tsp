@@ -1,0 +1,36 @@
+[package]
+name = "tsp_webvh"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+description = "did:webvh behind one interface: building and signing log entries, and verifying logs, with swappable implementations and a swappable crypto layer"
+rust-version.workspace = true
+
+publish = false
+
+[features]
+default = ["backend-didwebvh-rs"]
+# Verification by Affinidi's `didwebvh-rs`, hosted by DIF. `experimental-pqc` admits the
+# ML-DSA cryptosuites on log entries and witness proofs; the ML-DSA-65 suite among them is the
+# patch the workspace carries (see the workspace manifest).
+backend-didwebvh-rs = ["dep:didwebvh-rs"]
+
+[dependencies]
+thiserror = { workspace = true }
+url = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_json_canonicalizer = { workspace = true }
+bs58 = { workspace = true }
+sha2 = { workspace = true }
+chrono = { workspace = true }
+ed25519-dalek = { workspace = true }
+ml-dsa = { workspace = true }
+didwebvh-rs = { workspace = true, optional = true, features = ["experimental-pqc"] }
+
+[dev-dependencies]
+tokio = { workspace = true }
+rand = { workspace = true }
