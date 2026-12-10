@@ -1,3 +1,4 @@
+import json
 import os
 import unittest
 
@@ -111,6 +112,26 @@ class AliceBob(unittest.TestCase):
                     self.assertEqual(signature_type, signature)
                 case other:
                     self.fail(f"unexpected message type {other}")
+
+    def test_post_quantum_did_webvh(self):
+        # a did:webvh whose message keys and log-signing keys are all post-quantum
+        vid, history = tsp.OwnedVid.new_did_webvh_with_key_types(
+            "example.com/endpoint/pq",
+            "tcp://127.0.0.1:1337",
+            "MlDsa65",
+            "MlKem768X25519",
+            "MlDsa65",
+        )
+        self.assertTrue(vid.identifier().startswith("did:webvh:"))
+        genesis = json.loads(history)
+        self.assertEqual(genesis["proof"][0]["cryptosuite"], "mldsa65-jcs-2024")
+        self.assertEqual(
+            genesis["state"]["verificationMethod"][0]["publicKeyJwk"]["kty"], "AKP"
+        )
+        with self.assertRaises(Exception):
+            tsp.OwnedVid.new_did_webvh_with_key_types(
+                "example.com/endpoint/pq", "tcp://127.0.0.1:1337", "Ed25519", "X25519", "Rsa"
+            )
 
     def test_make_relationship_request(self):
         url, sealed = self.store.make_relationship_request(

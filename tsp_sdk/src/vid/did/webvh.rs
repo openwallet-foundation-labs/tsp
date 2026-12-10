@@ -17,7 +17,9 @@ use crate::{
 use didwebvh_rs::{
     DIDWebVHState, Multibase,
     log_entry::{LogEntryMethods, MetaData},
+    prelude::CryptoSuite,
     url::WebVHURL,
+    witness::WitnessVerifyOptions,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -105,13 +107,15 @@ async fn fetch_served(id: &str) -> Result<(String, Option<String>), VidError> {
 /// Verify a copy of a `did:webvh` log, wherever it came from, and read the VID and its
 /// metadata out of it. The library refuses a log with an entry that does not verify, as the
 /// method requires, so what comes back is the whole log's tip or an error.
-async fn resolve_copy(
+pub(crate) async fn resolve_copy(
     id: &str,
     log: &str,
     witness: Option<&str>,
 ) -> Result<(Vid, serde_json::Value), VidError> {
     let mut webvh = DIDWebVHState::default();
-    let (log_entry, meta_data) = webvh.resolve_log(id, log, witness).await?;
+    let (log_entry, meta_data) = webvh
+        .resolve_log_with(id, log, witness, &witness_options())
+        .await?;
     let served_versions = versions_of(log);
     if served_versions.is_empty() {
         return Err(VidError::ResolveVid("the served log has no entry"));
@@ -381,6 +385,16 @@ pub async fn update(
     updated_document: Value,
     update_kid: &str,
 ) -> Result<UpdateResult, VidError> {
+    update_to(area, updated_document, update_kid, None).await
+}
+
+/// [`update`] with the type of the committed successor chosen; see [`update_after_to`].
+pub async fn update_to(
+    area: &dyn SecureArea,
+    updated_document: Value,
+    update_kid: &str,
+    successor: Option<VidSignatureKeyType>,
+) -> Result<UpdateResult, VidError> {
     let did_id =
         updated_document
             .get("id")
@@ -391,10 +405,19 @@ pub async fn update(
 
     let (log, witness) = fetch_served(did_id).await?;
     let mut webvh = DIDWebVHState::default();
-    let (previous, _) = webvh.resolve_log(did_id, &log, witness.as_deref()).await?;
+    let (previous, _) = webvh
+        .resolve_log_with(did_id, &log, witness.as_deref(), &witness_options())
+        .await?;
     let previous = serde_json::to_value(previous)?;
 
-    update_after(area, &previous, updated_document, update_kid)
+    update_after_to(
+        area,
+        &previous,
+        updated_document,
+        update_kid,
+        Map::new(),
+        successor,
+    )
 }
 
 /// [`update`] given the previous entry, for a log the caller already holds.
@@ -414,10 +437,30 @@ pub fn update_after_with(
     previous: &Value,
     updated_document: Value,
     update_kid: &str,
-    mut params: Map<String, Value>,
+    params: Map<String, Value>,
 ) -> Result<UpdateResult, VidError> {
-    // the successor is of the key's own type
-    let next = area.create_key(area.key_type(update_kid)?)?;
+    update_after_to(area, previous, updated_document, update_kid, params, None)
+}
+
+/// [`update_after_with`] with the type of the committed successor chosen. `None` keeps the
+/// current key's type. `Some` commits a key of that type in `nextKeyHashes`: this entry is
+/// still signed by `update_kid`, and the entry after it by the new key, with the cryptosuite
+/// of its type. That is how a log signed with Ed25519 moves to ML-DSA-65 keys. The SDK sets
+/// no direction; which cryptosuites a log may use, and in what order, is the method's and
+/// its verifier's.
+pub fn update_after_to(
+    area: &dyn SecureArea,
+    previous: &Value,
+    updated_document: Value,
+    update_kid: &str,
+    mut params: Map<String, Value>,
+    successor: Option<VidSignatureKeyType>,
+) -> Result<UpdateResult, VidError> {
+    let next_type = match successor {
+        Some(key_type) => key_type.into(),
+        None => area.key_type(update_kid)?,
+    };
+    let next = area.create_key(next_type)?;
     let update_multikey = update_multikey(area, update_kid)?;
 
     params.insert("updateKeys".into(), json!([update_multikey]));
@@ -491,6 +534,12 @@ pub fn deactivate_after(
     )?;
 
     Ok([end_pre_rotation, deactivation])
+}
+
+/// The cryptosuites a witness proof may use: the method's `eddsa-jcs-2022` and, as for log
+/// entries, `mldsa65-jcs-2024` for a witness that signs with ML-DSA-65.
+fn witness_options() -> WitnessVerifyOptions {
+    WitnessVerifyOptions::new().with_extra_allowed_suite(CryptoSuite::MlDsa65Jcs2024)
 }
 
 /// The multikey a log names an update key by.
@@ -708,7 +757,9 @@ pub mod entry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{SecureArea, SoftwareSecureArea, definitions::VerifiedVid};
+    use crate::{
+        KeyType, SecureArea, SecureAreaError, SoftwareSecureArea, definitions::VerifiedVid,
+    };
     use std::sync::Arc;
 
     /// The log as `did.jsonl`, in a file the library's resolver reads.
@@ -1048,5 +1099,151 @@ mod tests {
         assert_eq!(p["witness"]["threshold"], 1);
         assert_eq!(p["watchers"][0], "https://watch.example");
         assert_eq!(p["method"], "did:webvh:1.0");
+    }
+
+    /// A witness that signs with ML-DSA-65: its proof over the versionId is admitted on
+    /// resolution, and without it the witnessed entry does not resolve at all.
+    #[tokio::test]
+    async fn a_witness_signing_with_ml_dsa_65_is_admitted() {
+        let area = Arc::new(SoftwareSecureArea::new());
+        let witness = area.create_key(KeyType::MlDsa65).unwrap();
+        let witness_multikey = update_multikey(area.as_ref(), &witness.name).unwrap();
+        let (vid, genesis, _) = create_webvh_with(
+            &area,
+            "example.com/endpoint/witnessed",
+            "tcp://example.com:1234".parse().unwrap(),
+            WebvhOptions {
+                witnesses: vec![format!("did:key:{witness_multikey}")],
+                update_key_type: VidSignatureKeyType::MlDsa65,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let version_id = genesis["versionId"].as_str().unwrap().to_string();
+
+        // the witness attests to the versionId, as the method's witness file carries it
+        let mut attested = Map::new();
+        attested.insert("versionId".into(), json!(version_id));
+        let signer = |data: &[u8]| area.sign(&witness.name, data);
+        let proof = entry::proof(&attested, &witness_multikey, &entry::now(), &signer).unwrap();
+        assert_eq!(proof["cryptosuite"], "mldsa65-jcs-2024");
+        let witness_file = json!([{ "versionId": version_id, "proof": [proof] }]).to_string();
+
+        let log = format!("{genesis}\n");
+        let (resolved, _) = resolve_copy(vid.identifier(), &log, Some(&witness_file))
+            .await
+            .unwrap();
+        assert_eq!(resolved.identifier(), vid.identifier());
+
+        // the proof is what admits the entry: without it the threshold is not met
+        assert!(resolve_copy(vid.identifier(), &log, None).await.is_err());
+    }
+
+    /// A log signed with Ed25519 moves to ML-DSA-65 keys: the entry that commits the first
+    /// ML-DSA-65 successor is still signed by the Ed25519 key, the next one by the new key
+    /// with its cryptosuite, and the library verifies the whole log.
+    #[tokio::test]
+    async fn an_ed25519_log_moves_to_ml_dsa_65_keys() {
+        let area = Arc::new(SoftwareSecureArea::new());
+        let (vid, genesis, keys) = create_webvh(
+            &area,
+            "example.com/endpoint/moving",
+            "tcp://example.com:1234".parse().unwrap(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(genesis["proof"][0]["cryptosuite"], "eddsa-jcs-2022");
+
+        let doc = vid_to_did_document(vid.vid());
+        let handover = update_after_to(
+            area.as_ref(),
+            &genesis,
+            doc.clone(),
+            &keys.next_update_kid,
+            Map::new(),
+            Some(VidSignatureKeyType::MlDsa65),
+        )
+        .unwrap();
+        assert_eq!(
+            handover.log_entry["proof"][0]["cryptosuite"],
+            "eddsa-jcs-2022"
+        );
+        assert_eq!(
+            area.key_type(&handover.next_update_kid).unwrap(),
+            KeyType::MlDsa65
+        );
+
+        let moved = update_after(
+            area.as_ref(),
+            &handover.log_entry,
+            doc,
+            &handover.next_update_kid,
+        )
+        .unwrap();
+        assert_eq!(
+            moved.log_entry["proof"][0]["cryptosuite"],
+            "mldsa65-jcs-2024"
+        );
+        assert_eq!(
+            area.key_type(&moved.next_update_kid).unwrap(),
+            KeyType::MlDsa65,
+            "the successor keeps the type unless chosen"
+        );
+
+        let log = format!("{genesis}\n{}\n{}\n", handover.log_entry, moved.log_entry);
+        let (resolved, metadata) = resolve_copy(vid.identifier(), &log, None).await.unwrap();
+        assert_eq!(resolved.identifier(), vid.identifier());
+        assert_eq!(
+            metadata["update_keys"],
+            json!([self::update_multikey(area.as_ref(), &handover.next_update_kid).unwrap()])
+        );
+    }
+
+    /// A log signed with ML-DSA-65 ends like any other: the two deactivation entries carry
+    /// its cryptosuite, and the library resolves the deactivated state.
+    #[tokio::test]
+    async fn an_ml_dsa_65_log_deactivates() {
+        let area = Arc::new(SoftwareSecureArea::new());
+        let (vid, genesis, keys) = create_webvh_with(
+            &area,
+            "example.com/endpoint/ending",
+            "tcp://example.com:1234".parse().unwrap(),
+            WebvhOptions {
+                update_key_type: VidSignatureKeyType::MlDsa65,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let [ended, last] =
+            deactivate_after(area.as_ref(), &genesis, &keys.next_update_kid).unwrap();
+        assert_eq!(ended["proof"][0]["cryptosuite"], "mldsa65-jcs-2024");
+        assert_eq!(last["proof"][0]["cryptosuite"], "mldsa65-jcs-2024");
+        assert_eq!(last["parameters"]["deactivated"], true);
+
+        let log = format!("{genesis}\n{ended}\n{last}\n");
+        let err = resolve_copy(vid.identifier(), &log, None)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, VidError::Deactivated(_)), "{err:?}");
+    }
+
+    /// A key that cannot sign a log is refused when a proof is asked of it: an encryption
+    /// key has a multikey but no cryptosuite, and a malformed multikey names no key at all.
+    #[test]
+    fn a_key_that_cannot_sign_a_log_is_refused() {
+        let area = SoftwareSecureArea::new();
+        let enc = area.create_key(KeyType::X25519).unwrap();
+        let enc_multikey = update_multikey(&area, &enc.name).unwrap();
+        let signer = |data: &[u8]| area.sign(&enc.name, data);
+        assert!(matches!(
+            entry::proof(&Map::new(), &enc_multikey, &entry::now(), &signer),
+            Err(SecureAreaError::WrongKeyType(_))
+        ));
+        assert!(matches!(
+            entry::proof(&Map::new(), "zNotAMultikey", &entry::now(), &signer),
+            Err(SecureAreaError::Malformed(_))
+        ));
     }
 }

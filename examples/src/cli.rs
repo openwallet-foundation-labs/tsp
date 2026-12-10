@@ -213,6 +213,12 @@ enum Commands {
     Update {
         #[arg(help = "VID or Alias to update")]
         vid: String,
+        #[arg(
+            long,
+            value_parser = parse_signature_key_type,
+            help = "webvh and scid: the type of the successor key this entry commits, ed25519 or ml-dsa-65; the current key's type if not given"
+        )]
+        update_key: Option<VidSignatureKeyType>,
     },
     #[command(
         arg_required_else_help = true,
@@ -1045,7 +1051,7 @@ async fn run() -> Result<(), Error> {
             vid_wallet.add_private_vid(private_vid.clone(), metadata)?;
             info!("created VID {}", private_vid.identifier());
         }
-        Commands::Update { vid } => {
+        Commands::Update { vid, update_key } => {
             let vid_alias = vid_wallet.try_resolve_alias(&vid)?;
             info!("Updating VID {vid_alias}");
             let exported = vid_wallet
@@ -1059,10 +1065,11 @@ async fn run() -> Result<(), Error> {
             if let Some(metadata) = exported.metadata.clone()
                 && let Ok(scid_metadata) = serde_json::from_value::<ScidVidMetadata>(metadata)
             {
-                let update_result = tsp_sdk::vid::did::scid::update(
+                let update_result = tsp_sdk::vid::did::scid::update_to(
                     vid_wallet.secure_area().as_ref(),
                     &private_vid,
                     scid_metadata,
+                    update_key,
                 )
                 .await
                 .map_err(map_scid_update_error)?;
@@ -1145,10 +1152,11 @@ async fn run() -> Result<(), Error> {
                         name
                     };
 
-                let update_result = tsp_sdk::vid::did::webvh::update(
+                let update_result = tsp_sdk::vid::did::webvh::update_to(
                     vid_wallet.secure_area().as_ref(),
                     vid_to_did_document(new_vid.vid()),
                     &update_kid,
+                    update_key,
                 )
                 .await?;
 
