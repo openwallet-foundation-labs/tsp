@@ -50,14 +50,14 @@ dependencies = [
 [[package]]
 name = "affinidi-crypto"
 version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c4c39888fc0de81bd65c8572f8e7535d8a8f2cc2fc38f8f9423b8bf9b3d2c0a5"
 dependencies = [
  "affinidi-encoding",
  "base64 0.23.1",
  "ed25519-dalek 3.0.0",
  "getrandom 0.4.3",
  "k256 0.14.0",
+ "ml-dsa",
+ "ml-kem",
  "p256 0.14.0",
  "p384 0.14.0",
  "p521",
@@ -65,6 +65,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.0",
+ "slh-dsa",
  "thiserror 2.0.20",
  "x25519-dalek 3.0.0",
  "zeroize",
@@ -73,8 +74,6 @@ dependencies = [
 [[package]]
 name = "affinidi-data-integrity"
 version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "217426960f1dd0abca6918a3ba7a1052aa8f7d0623b21eca3cbba3845ffb25da"
 dependencies = [
  "affinidi-crypto",
  "affinidi-encoding",
@@ -96,8 +95,6 @@ dependencies = [
 [[package]]
 name = "affinidi-did-common"
 version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8a1848de6d900fd3c4dcc15578343d3942c5cefaa14691b0d37fc92937baf785"
 dependencies = [
  "affinidi-crypto",
  "affinidi-encoding",
@@ -113,8 +110,6 @@ dependencies = [
 [[package]]
 name = "affinidi-encoding"
 version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd947547313b2b20a762dc7a135bc902ab59861e4fff55eebc01f956580fb695"
 dependencies = [
  "bs58",
  "serde",
@@ -126,8 +121,6 @@ dependencies = [
 [[package]]
 name = "affinidi-rdf-encoding"
 version = "0.1.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a0d6009216b8994a4d884f8b11d38ae8c8ecdc3d3f230429fec6c8bebe645af"
 dependencies = [
  "serde_json",
  "sha2 0.11.0",
@@ -138,8 +131,6 @@ dependencies = [
 [[package]]
 name = "affinidi-secrets-resolver"
 version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "865ac824299a4e02fbf5f11c47ea159529ab6221ea42cf8e87bfeb1b4d70b483"
 dependencies = [
  "affinidi-crypto",
  "affinidi-encoding",
@@ -1495,8 +1486,6 @@ dependencies = [
 [[package]]
 name = "didwebvh-rs"
 version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "27eaf7de13d4eaff0bcab597dc49ccd78353af9ba4efd3644453b1d15ec83ecd"
 dependencies = [
  "affinidi-data-integrity",
  "affinidi-did-common",
@@ -2937,6 +2926,7 @@ dependencies = [
  "pkcs8 0.11.0",
  "shake",
  "signature 3.0.0",
+ "zeroize",
 ]
 
 [[package]]
@@ -2948,6 +2938,7 @@ dependencies = [
  "hybrid-array",
  "kem",
  "module-lattice",
+ "pkcs8 0.11.0",
  "rand_core 0.10.1",
  "sha3 0.11.0",
  "zeroize",
@@ -4561,6 +4552,26 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+
+[[package]]
+name = "slh-dsa"
+version = "0.2.0-rc.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371c02fe34044d8866ddf7cb0e8204a87ef31a39f0408bed41c4253ea9dd61ed"
+dependencies = [
+ "const-oid 0.10.2",
+ "digest 0.11.3",
+ "hmac 0.13.0",
+ "hybrid-array",
+ "pkcs8 0.11.0",
+ "rand_core 0.10.1",
+ "sha2 0.11.0",
+ "sha3 0.11.0",
+ "signature 3.0.0",
+ "typenum",
+ "zerocopy",
+ "zeroize",
+]
 
 [[package]]
 name = "smallvec"

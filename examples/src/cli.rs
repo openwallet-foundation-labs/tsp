@@ -200,6 +200,12 @@ enum Commands {
             help = "The VID's encryption key type: x25519 (default) or mlkem768-x25519"
         )]
         encryption_key: Option<VidEncryptionKeyType>,
+        #[arg(
+            long,
+            value_parser = parse_signature_key_type,
+            help = "webvh and scid: the type of the keys that sign the log, ed25519 (default) or ml-dsa-65"
+        )]
+        update_key: Option<VidSignatureKeyType>,
     },
     #[command(
         about = "Update the DID:WEBVH: a new transport, new TSP keys, or both, as a new log entry"
@@ -851,6 +857,7 @@ async fn run() -> Result<(), Error> {
             peer_src,
             signature_key,
             encryption_key,
+            update_key,
         } => {
             let transport = if let Some(address) = tcp {
                 Url::parse(&format!("tcp://{address}")).unwrap()
@@ -861,6 +868,7 @@ async fn run() -> Result<(), Error> {
                 signature_key.unwrap_or_else(tsp_sdk::crypto::default_signature_key_type);
             let enc_key_type =
                 encryption_key.unwrap_or_else(tsp_sdk::crypto::default_encryption_key_type);
+            let update_key_type = update_key.unwrap_or_default();
 
             let (private_vid, metadata) = match r#type {
                 DidType::Web => (
@@ -897,6 +905,7 @@ async fn run() -> Result<(), Error> {
                         tsp_sdk::vid::did::webvh::WebvhOptions {
                             sig_key_type,
                             enc_key_type,
+                            update_key_type,
                             ..Default::default()
                         },
                     )
@@ -977,6 +986,7 @@ async fn run() -> Result<(), Error> {
                         tsp_sdk::vid::did::webvh::WebvhOptions {
                             sig_key_type,
                             enc_key_type,
+                            update_key_type,
                             ..Default::default()
                         },
                     )

@@ -95,7 +95,9 @@ async-trait = "0.1.88"
 tempfile = { version = "3.12", optional = true }
 
 # webvh
-didwebvh-rs = { workspace = true, optional = true }
+# `experimental-pqc` admits the ML-DSA cryptosuites on log entries and witness proofs; the
+# ML-DSA-65 suite among them is the patch this workspace carries (see the workspace manifest).
+didwebvh-rs = { workspace = true, optional = true, features = ["experimental-pqc"] }
 
 # bench
 gungraun = { version = "0.17.0", optional = true }

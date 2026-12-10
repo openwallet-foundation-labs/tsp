@@ -5,7 +5,6 @@
 //! is computed over the entry and the key is asked only for the signature. The `didwebvh-rs`
 //! library resolves and verifies; it signs nothing.
 
-use crate::secure_area::ed25519_multikey;
 use crate::{
     OwnedVid, SecureArea, Vid,
     definitions::{VidEncryptionKeyType, VidSignatureKeyType},
@@ -252,11 +251,15 @@ pub struct WebvhOptions {
     /// The `portable` parameter: whether the DID may later move to another web location.
     pub portable: bool,
     /// The type of the VID's signing key, the one its TSP messages are signed with. Ed25519
-    /// unless chosen. This is the key the DID document publishes; the log's update keys are
-    /// Ed25519 whatever is chosen here, as `did:webvh` 1.0 permits only `eddsa-jcs-2022`.
+    /// unless chosen. This is the key the DID document publishes; the keys that sign the log
+    /// are `update_key_type`.
     pub sig_key_type: VidSignatureKeyType,
     /// The type of the VID's encryption key. X25519 unless chosen.
     pub enc_key_type: VidEncryptionKeyType,
+    /// The type of the keys that sign the log: the update key and every committed successor.
+    /// Ed25519, with `eddsa-jcs-2022` proofs, unless chosen; ML-DSA-65 signs with
+    /// `mldsa65-jcs-2024`, the cryptosuite did:webvh 2.0 proposes.
+    pub update_key_type: VidSignatureKeyType,
 }
 
 /// Creates a default WebVH DID that can be used with TSP. The two update keys are made in
@@ -307,12 +310,12 @@ pub async fn create_webvh_with(
     let area: &dyn SecureArea = area.as_ref();
 
     // the update key and its committed successor, made where they will live
-    let update = area.create_key(crate::KeyType::Ed25519)?;
-    let next = area.create_key(crate::KeyType::Ed25519)?;
-    let update_multikey = ed25519_multikey(&update.public);
+    let update = area.create_key(options.update_key_type.into())?;
+    let next = area.create_key(options.update_key_type.into())?;
+    let update_multikey = update_multikey(area, &update.name)?;
 
     let mut params = Map::new();
-    // an Ed25519 key's name is the hash of its multikey: the committed hash itself
+    // a signing key's name is the hash of its multikey: the committed hash itself
     params.insert("nextKeyHashes".into(), json!([next.name]));
     if options.portable {
         params.insert("portable".into(), json!(true));
@@ -413,8 +416,9 @@ pub fn update_after_with(
     update_kid: &str,
     mut params: Map<String, Value>,
 ) -> Result<UpdateResult, VidError> {
-    let next = area.create_key(crate::KeyType::Ed25519)?;
-    let update_multikey = ed25519_multikey(&area.public_key(update_kid)?);
+    // the successor is of the key's own type
+    let next = area.create_key(area.key_type(update_kid)?)?;
+    let update_multikey = update_multikey(area, update_kid)?;
 
     params.insert("updateKeys".into(), json!([update_multikey]));
     params.insert("nextKeyHashes".into(), json!([next.name]));
@@ -460,7 +464,7 @@ pub fn deactivate_after(
         .cloned()
         .ok_or_else(|| VidError::InternalError("previous entry has no document".into()))?;
     let signer = |data: &[u8]| area.sign(update_kid, data);
-    let update_multikey = ed25519_multikey(&area.public_key(update_kid)?);
+    let update_multikey = update_multikey(area, update_kid)?;
 
     let mut params = Map::new();
     params.insert("updateKeys".into(), json!([update_multikey]));
@@ -489,13 +493,22 @@ pub fn deactivate_after(
     Ok([end_pre_rotation, deactivation])
 }
 
+/// The multikey a log names an update key by.
+fn update_multikey(area: &dyn SecureArea, kid: &str) -> Result<String, VidError> {
+    crate::secure_area::multikey(area.key_type(kid)?, &area.public_key(kid)?).ok_or_else(|| {
+        VidError::InternalError(format!(
+            "the key {kid} has no multikey and cannot sign a log"
+        ))
+    })
+}
+
 /// Building and signing log entries (spec §Create, §Update, §Entry Hash Generation,
 /// §Pre-Rotation), with the signature asked of a secure area.
 pub mod entry {
-    use crate::SecureAreaError;
     use crate::vid::VidError;
+    use crate::{KeyType, SecureAreaError};
     use serde_json::{Map, Value, json};
-    use sha2::{Digest, Sha256};
+    use sha2::{Digest, Sha256, Sha384};
 
     pub const METHOD: &str = "did:webvh:1.0";
 
@@ -557,26 +570,59 @@ pub mod entry {
             .unwrap_or_default()
     }
 
-    /// An `eddsa-jcs-2022` proof over `document`, which must not already contain `proof`,
-    /// by the key `multikey`, whose signature `signer` provides.
+    /// The Data Integrity cryptosuite a key signs log entries with: `eddsa-jcs-2022` for
+    /// Ed25519, hashing with SHA-256; `mldsa65-jcs-2024` for ML-DSA-65, hashing with SHA-384
+    /// as the W3C Quantum-Resistant Cryptosuites draft assigns to security category 3.
+    pub fn cryptosuite(key_type: KeyType) -> Option<&'static str> {
+        match key_type {
+            KeyType::Ed25519 => Some("eddsa-jcs-2022"),
+            KeyType::MlDsa65 => Some("mldsa65-jcs-2024"),
+            KeyType::X25519 | KeyType::MlKem768X25519 => None,
+        }
+    }
+
+    /// The suite's hash data: the digest of the canonical proof options followed by the
+    /// digest of the canonical document.
+    fn hash_data(key_type: KeyType, options: &str, document: &str) -> Vec<u8> {
+        match key_type {
+            KeyType::MlDsa65 => [
+                Sha384::digest(options.as_bytes()).to_vec(),
+                Sha384::digest(document.as_bytes()).to_vec(),
+            ]
+            .concat(),
+            _ => [
+                Sha256::digest(options.as_bytes()).to_vec(),
+                Sha256::digest(document.as_bytes()).to_vec(),
+            ]
+            .concat(),
+        }
+    }
+
+    /// A proof over `document`, which must not already contain `proof`, by the key
+    /// `multikey`, whose signature `signer` provides; the cryptosuite follows the key's type,
+    /// read from the multikey.
     pub fn proof(
         document: &Map<String, Value>,
         multikey: &str,
         created: &str,
         signer: &Signer<'_>,
     ) -> Result<Value, SecureAreaError> {
+        let key_type = crate::secure_area::multikey_key_type(multikey)
+            .ok_or_else(|| SecureAreaError::Malformed(format!("multikey {multikey}")))?;
+        let suite = cryptosuite(key_type)
+            .ok_or_else(|| SecureAreaError::WrongKeyType(format!("{key_type:?} cannot sign")))?;
         let options = json!({
             "type": "DataIntegrityProof",
-            "cryptosuite": "eddsa-jcs-2022",
+            "cryptosuite": suite,
             "created": created,
             "verificationMethod": verification_method(multikey),
             "proofPurpose": "assertionMethod",
         });
-        let options_hash = Sha256::digest(jcs(&options).as_bytes());
-        let doc_hash = Sha256::digest(jcs(&Value::Object(document.clone())).as_bytes());
-        let mut data = [0u8; 64];
-        data[..32].copy_from_slice(&options_hash);
-        data[32..].copy_from_slice(&doc_hash);
+        let data = hash_data(
+            key_type,
+            &jcs(&options),
+            &jcs(&Value::Object(document.clone())),
+        );
         let signature = signer(&data)?;
         let mut p = options.as_object().cloned().expect("an object");
         p.insert(
@@ -710,6 +756,119 @@ mod tests {
             .unwrap();
         assert_eq!(resolved.get_state()["id"], vid.identifier());
         assert!(resolved.get_version_id().starts_with("1-"));
+    }
+
+    /// A did:webvh whose message keys are post-quantum is still vouched for by an
+    /// Ed25519 update key unless `update_key_type` says otherwise, as the method's 1.0 rules
+    /// require; resolution records that key.
+    #[tokio::test]
+    async fn post_quantum_message_keys_over_an_ed25519_log() {
+        let area = Arc::new(SoftwareSecureArea::new());
+        let (vid, genesis, keys) = create_webvh_with(
+            &area,
+            "example.com/endpoint/pq",
+            "tcp://example.com:1234".parse().unwrap(),
+            WebvhOptions {
+                sig_key_type: VidSignatureKeyType::MlDsa65,
+                enc_key_type: VidEncryptionKeyType::MlKem768X25519,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(vid.signature_key_type(), VidSignatureKeyType::MlDsa65);
+        assert_eq!(
+            vid.encryption_key_type(),
+            VidEncryptionKeyType::MlKem768X25519
+        );
+        assert_eq!(
+            genesis["state"]["verificationMethod"][0]["publicKeyJwk"]["kty"],
+            "AKP"
+        );
+
+        // the update key is Ed25519 whatever the VID's own keys are
+        let update_multikey =
+            crate::secure_area::ed25519_multikey(&area.public_key(&keys.update_kid).unwrap());
+        assert_eq!(genesis["parameters"]["updateKeys"][0], update_multikey);
+        assert_eq!(genesis["proof"][0]["cryptosuite"], "eddsa-jcs-2022");
+
+        // the library accepts the log, and resolution records the Ed25519 update key
+        let log = write_log(&[&genesis]);
+        let mut webvh = DIDWebVHState::default();
+        let (resolved, _) = webvh
+            .resolve_file(vid.identifier(), log.path().to_str().unwrap(), None)
+            .await
+            .unwrap();
+        let update_keys = strings(resolved.get_parameters().update_keys.as_ref()).unwrap();
+        assert_eq!(update_keys, vec![update_multikey]);
+    }
+
+    /// A log signed with ML-DSA-65 keys from its first entry: `mldsa65-jcs-2024` proofs,
+    /// committed successors of the same type, the library verifying every entry, and
+    /// resolution recording the ML-DSA-65 update key.
+    #[tokio::test]
+    async fn a_post_quantum_log_resolves() {
+        let area = Arc::new(SoftwareSecureArea::new());
+        let (vid, genesis, keys) = create_webvh_with(
+            &area,
+            "example.com/endpoint/pq",
+            "tcp://example.com:1234".parse().unwrap(),
+            WebvhOptions {
+                sig_key_type: VidSignatureKeyType::MlDsa65,
+                enc_key_type: VidEncryptionKeyType::MlKem768X25519,
+                update_key_type: VidSignatureKeyType::MlDsa65,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            area.key_type(&keys.update_kid).unwrap(),
+            crate::KeyType::MlDsa65
+        );
+        assert_eq!(genesis["proof"][0]["cryptosuite"], "mldsa65-jcs-2024");
+        let update_multikey = update_multikey(area.as_ref(), &keys.update_kid).unwrap();
+        assert_eq!(genesis["parameters"]["updateKeys"][0], update_multikey);
+        assert_eq!(
+            genesis["parameters"]["nextKeyHashes"][0], keys.next_update_kid,
+            "an ML-DSA-65 key's name is the hash of its multikey, as the log commits it"
+        );
+
+        // a second entry, signed by the committed ML-DSA-65 successor
+        let new_vid = crate::OwnedVid::bind_with_key_types(
+            vid.identifier(),
+            "tcp://example.com:4321".parse().unwrap(),
+            VidSignatureKeyType::MlDsa65,
+            VidEncryptionKeyType::MlKem768X25519,
+        );
+        let result = update_after(
+            area.as_ref(),
+            &genesis,
+            vid_to_did_document(new_vid.vid()),
+            &keys.next_update_kid,
+        )
+        .unwrap();
+        assert_eq!(
+            result.log_entry["proof"][0]["cryptosuite"],
+            "mldsa65-jcs-2024"
+        );
+        assert_eq!(
+            area.key_type(&result.next_update_kid).unwrap(),
+            crate::KeyType::MlDsa65,
+            "the successor keeps the type"
+        );
+
+        // the library verifies both entries, and the metadata says what signed them
+        let log = format!("{genesis}\n{}\n", result.log_entry);
+        let (resolved, metadata) = resolve_copy(vid.identifier(), &log, None).await.unwrap();
+        assert_eq!(resolved.identifier(), vid.identifier());
+        assert_eq!(resolved.endpoint().as_str(), "tcp://example.com:4321");
+        assert_eq!(
+            metadata["update_keys"],
+            serde_json::json!([
+                self::update_multikey(area.as_ref(), &keys.next_update_kid).unwrap()
+            ])
+        );
     }
 
     #[tokio::test]
