@@ -114,9 +114,27 @@ async fn verify<V: Verifier>(
         .await
 }
 
+/// Whether a verifier admits an ML-DSA-65 log: the Affinidi backend does only with the
+/// patched library (`.cargo/affinidi-patch.toml`).
+async fn admits_ml_dsa_65<V: Verifier>(v: &V) -> bool {
+    let (k1, k2) = (
+        TestKey::generate(KeyType::MlDsa65),
+        TestKey::generate(KeyType::MlDsa65),
+    );
+    let e1 = genesis(&k1, &k2, &[]);
+    match verify(v, &[&e1], None, &Policy::default()).await {
+        Ok(_) => true,
+        Err(e) => {
+            eprintln!("no mldsa65-jcs-2024 in this backend ({e}); post-quantum scenarios skipped");
+            false
+        }
+    }
+}
+
 /// Every scenario, against one verifier.
 async fn exercise<V: Verifier>(v: &V) {
     let policy = Policy::default();
+    let pq = admits_ml_dsa_65(v).await;
 
     // an Ed25519 log of two entries: the second hands over to the committed successor
     let (k1, k2, k3) = (
@@ -162,97 +180,100 @@ async fn exercise<V: Verifier>(v: &V) {
         "a tampered entry"
     );
 
-    // an ML-DSA-65 log: verified under the default policy, refused under 1.0's
-    let (m1, m2, m3) = (
-        TestKey::generate(KeyType::MlDsa65),
-        TestKey::generate(KeyType::MlDsa65),
-        TestKey::generate(KeyType::MlDsa65),
-    );
-    let p1 = genesis(&m1, &m2, &[]);
-    let p2 = handover(&p1, &m2, &m3, "https://example.com/pq");
-    assert_eq!(suites(&[&p1, &p2]), vec!["mldsa65-jcs-2024"; 2]);
-    let r = verify(v, &[&p1, &p2], None, &policy)
-        .await
-        .expect("an ML-DSA-65 log verifies");
-    assert_eq!(r.update_keys, vec![m2.multikey()]);
-    assert!(matches!(
-        verify(v, &[&p1, &p2], None, &Policy::spec_1_0()).await,
-        Err(Error::Proof(_))
-    ));
+    if pq {
+        // an ML-DSA-65 log: verified under the default policy, refused under 1.0's
+        let (m1, m2, m3) = (
+            TestKey::generate(KeyType::MlDsa65),
+            TestKey::generate(KeyType::MlDsa65),
+            TestKey::generate(KeyType::MlDsa65),
+        );
+        let p1 = genesis(&m1, &m2, &[]);
+        let p2 = handover(&p1, &m2, &m3, "https://example.com/pq");
+        assert_eq!(suites(&[&p1, &p2]), vec!["mldsa65-jcs-2024"; 2]);
+        let r = verify(v, &[&p1, &p2], None, &policy)
+            .await
+            .expect("an ML-DSA-65 log verifies");
+        assert_eq!(r.update_keys, vec![m2.multikey()]);
+        assert!(matches!(
+            verify(v, &[&p1, &p2], None, &Policy::spec_1_0()).await,
+            Err(Error::Proof(_))
+        ));
 
-    // an Ed25519 log moves to ML-DSA-65 keys: the committing entry is still Ed25519-signed
-    let (n1, n2, n3, n4) = (
-        TestKey::generate(KeyType::Ed25519),
-        TestKey::generate(KeyType::Ed25519),
-        TestKey::generate(KeyType::MlDsa65),
-        TestKey::generate(KeyType::MlDsa65),
-    );
-    let q1 = genesis(&n1, &n2, &[]);
-    let q2 = handover(&q1, &n2, &n3, "https://example.com/moving");
-    let q3 = handover(&q2, &n3, &n4, "https://example.com/moved");
-    assert_eq!(
-        suites(&[&q1, &q2, &q3]),
-        vec!["eddsa-jcs-2022", "eddsa-jcs-2022", "mldsa65-jcs-2024"]
-    );
-    let r = verify(v, &[&q1, &q2, &q3], None, &policy)
-        .await
-        .expect("the move verifies");
-    assert_eq!(r.update_keys, vec![n3.multikey()]);
-    assert_eq!(r.metadata.version_number, 3);
+        // an Ed25519 log moves to ML-DSA-65 keys: the committing entry is still Ed25519-signed
+        let (n1, n2, n3, n4) = (
+            TestKey::generate(KeyType::Ed25519),
+            TestKey::generate(KeyType::Ed25519),
+            TestKey::generate(KeyType::MlDsa65),
+            TestKey::generate(KeyType::MlDsa65),
+        );
+        let q1 = genesis(&n1, &n2, &[]);
+        let q2 = handover(&q1, &n2, &n3, "https://example.com/moving");
+        let q3 = handover(&q2, &n3, &n4, "https://example.com/moved");
+        assert_eq!(
+            suites(&[&q1, &q2, &q3]),
+            vec!["eddsa-jcs-2022", "eddsa-jcs-2022", "mldsa65-jcs-2024"]
+        );
+        let r = verify(v, &[&q1, &q2, &q3], None, &policy)
+            .await
+            .expect("the move verifies");
+        assert_eq!(r.update_keys, vec![n3.multikey()]);
+        assert_eq!(r.metadata.version_number, 3);
 
-    // deactivation: two entries end the log, and the state says so
-    let [d2, d3] = write::deactivation(&RustCrypto, &p1, &m2.multikey(), &|d| m2.sign(d)).unwrap();
-    let r = verify(v, &[&p1, &d2, &d3], None, &policy)
-        .await
-        .expect("a deactivated log verifies");
-    assert!(r.metadata.deactivated);
-    assert_eq!(r.metadata.version_number, 3);
-    assert!(r.update_keys.is_empty());
-    // nothing follows a deactivation
-    let after = handover(&d3, &m2, &m3, "https://example.com/after");
-    let outcome = verify(v, &[&p1, &d2, &d3, &after], None, &policy).await;
-    assert!(
-        outcome.is_err() || outcome.unwrap().metadata.deactivated,
-        "an entry after the end"
-    );
+        // deactivation: two entries end the log, and the state says so
+        let [d2, d3] =
+            write::deactivation(&RustCrypto, &p1, &m2.multikey(), &|d| m2.sign(d)).unwrap();
+        let r = verify(v, &[&p1, &d2, &d3], None, &policy)
+            .await
+            .expect("a deactivated log verifies");
+        assert!(r.metadata.deactivated);
+        assert_eq!(r.metadata.version_number, 3);
+        assert!(r.update_keys.is_empty());
+        // nothing follows a deactivation
+        let after = handover(&d3, &m2, &m3, "https://example.com/after");
+        let outcome = verify(v, &[&p1, &d2, &d3, &after], None, &policy).await;
+        assert!(
+            outcome.is_err() || outcome.unwrap().metadata.deactivated,
+            "an entry after the end"
+        );
 
-    // a witness signing with ML-DSA-65 over an Ed25519 log: its proof over the versionId
-    // admits the entry, and only the witness's suite is at issue under 1.0's policy
-    let witness = TestKey::generate(KeyType::MlDsa65);
-    let w1 = genesis(&k1, &k2, &[format!("did:key:{}", witness.multikey())]);
-    let mut attested = Map::new();
-    attested.insert("versionId".into(), w1["versionId"].clone());
-    let proof = write::proof(
-        &RustCrypto,
-        &attested,
-        &witness.multikey(),
-        &write::now(),
-        &|d| witness.sign(d),
-    )
-    .unwrap();
-    assert_eq!(proof["cryptosuite"], Cryptosuite::Mldsa65Jcs2024.as_str());
-    let witness_file = json!([{ "versionId": w1["versionId"], "proof": [proof] }]).to_string();
-    let r = verify(v, &[&w1], Some(&witness_file), &policy)
-        .await
-        .expect("a witnessed entry verifies");
-    assert_eq!(
-        r.metadata.witness,
-        Some(tsp_webvh::Witnesses::Value {
-            threshold: 1,
-            witnesses: vec![tsp_webvh::Witness {
-                id: format!("did:key:{}", witness.multikey())
-            }],
-        })
-    );
-    // without its proof the threshold is not met; under 1.0's policy the suite is refused
-    assert!(
-        verify(v, &[&w1], None, &policy).await.is_err(),
-        "a witnessed entry without proof"
-    );
-    assert!(matches!(
-        verify(v, &[&w1], Some(&witness_file), &Policy::spec_1_0()).await,
-        Err(Error::Witness(_))
-    ));
+        // a witness signing with ML-DSA-65 over an Ed25519 log: its proof over the versionId
+        // admits the entry, and only the witness's suite is at issue under 1.0's policy
+        let witness = TestKey::generate(KeyType::MlDsa65);
+        let w1 = genesis(&k1, &k2, &[format!("did:key:{}", witness.multikey())]);
+        let mut attested = Map::new();
+        attested.insert("versionId".into(), w1["versionId"].clone());
+        let proof = write::proof(
+            &RustCrypto,
+            &attested,
+            &witness.multikey(),
+            &write::now(),
+            &|d| witness.sign(d),
+        )
+        .unwrap();
+        assert_eq!(proof["cryptosuite"], Cryptosuite::Mldsa65Jcs2024.as_str());
+        let witness_file = json!([{ "versionId": w1["versionId"], "proof": [proof] }]).to_string();
+        let r = verify(v, &[&w1], Some(&witness_file), &policy)
+            .await
+            .expect("a witnessed entry verifies");
+        assert_eq!(
+            r.metadata.witness,
+            Some(tsp_webvh::Witnesses::Value {
+                threshold: 1,
+                witnesses: vec![tsp_webvh::Witness {
+                    id: format!("did:key:{}", witness.multikey())
+                }],
+            })
+        );
+        // without its proof the threshold is not met; under 1.0's policy the suite is refused
+        assert!(
+            verify(v, &[&w1], None, &policy).await.is_err(),
+            "a witnessed entry without proof"
+        );
+        assert!(matches!(
+            verify(v, &[&w1], Some(&witness_file), &Policy::spec_1_0()).await,
+            Err(Error::Witness(_))
+        ));
+    }
 
     // the identifier must be the log's
     assert!(

@@ -4,11 +4,8 @@
 //! applied over the raw files first and the library verifies what the policy admits.
 
 use super::{Policy, Verifier};
-use crate::{Cryptosuite, Error, Metadata, Resolution, log::versions_of};
-use didwebvh_rs::{
-    DIDWebVHError, DIDWebVHState, log_entry::LogEntryMethods, prelude::CryptoSuite as Suite,
-    witness::WitnessVerifyOptions,
-};
+use crate::{Error, Metadata, Resolution, log::versions_of};
+use didwebvh_rs::{DIDWebVHError, DIDWebVHState, log_entry::LogEntryMethods};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct AffinidiVerifier;
@@ -22,15 +19,8 @@ impl Verifier for AffinidiVerifier {
         policy: &Policy,
     ) -> Result<Resolution, Error> {
         policy.check(log, witness)?;
-        let mut options = WitnessVerifyOptions::new();
-        for suite in &policy.witness_suites {
-            if let Cryptosuite::Mldsa65Jcs2024 = suite {
-                options = options.with_extra_allowed_suite(Suite::MlDsa65Jcs2024);
-            }
-        }
         let mut state = DIDWebVHState::default();
-        let (entry, meta) = state
-            .resolve_log_with(did, log, witness, &options)
+        let (entry, meta) = resolve(&mut state, did, log, witness, policy)
             .await
             .map_err(map_error)?;
         let params = entry.get_parameters();
@@ -50,6 +40,50 @@ impl Verifier for AffinidiVerifier {
             versions: versions_of(log),
         })
     }
+}
+
+/// The released library verifies witness proofs with `eddsa-jcs-2022` only; the patched one
+/// (`backend-didwebvh-rs-patched`, see `.cargo/affinidi-patch.toml`) takes the policy's suites.
+#[cfg(not(feature = "backend-didwebvh-rs-patched"))]
+async fn resolve<'a>(
+    state: &'a mut DIDWebVHState,
+    did: &str,
+    log: &str,
+    witness: Option<&str>,
+    _policy: &Policy,
+) -> Result<
+    (
+        &'a didwebvh_rs::log_entry::LogEntry,
+        didwebvh_rs::log_entry::MetaData,
+    ),
+    DIDWebVHError,
+> {
+    state.resolve_log(did, log, witness).await
+}
+
+#[cfg(feature = "backend-didwebvh-rs-patched")]
+async fn resolve<'a>(
+    state: &'a mut DIDWebVHState,
+    did: &str,
+    log: &str,
+    witness: Option<&str>,
+    policy: &Policy,
+) -> Result<
+    (
+        &'a didwebvh_rs::log_entry::LogEntry,
+        didwebvh_rs::log_entry::MetaData,
+    ),
+    DIDWebVHError,
+> {
+    use didwebvh_rs::{prelude::CryptoSuite, witness::WitnessVerifyOptions};
+    let mut options = WitnessVerifyOptions::new();
+    if policy
+        .witness_suites
+        .contains(&crate::Cryptosuite::Mldsa65Jcs2024)
+    {
+        options = options.with_extra_allowed_suite(CryptoSuite::MlDsa65Jcs2024);
+    }
+    state.resolve_log_with(did, log, witness, &options).await
 }
 
 fn map_error(err: DIDWebVHError) -> Error {

@@ -4,7 +4,7 @@ members = ["tsp_sdk", "tsp_webvh", "examples", "fuzz", "tsp_python", "tsp_javasc
 exclude = ["demo"]
 
 [workspace.package]
-version = "0.16.0"
+version = "0.17.0"
 edition = "2024"
 license = "Apache-2.0 OR MIT"
 repository = "https://github.com/openwallet-foundation-labs/tsp"
@@ -116,18 +116,5 @@ tower-http = { version = "0.6.2", features = ["cors"] }
 # property-based testing
 proptest = "1.6"
 
-tsp_sdk = { path = "./tsp_sdk", version = "0.16.0" }
-tsp_webvh = { path = "./tsp_webvh", version = "0.16.0" }
-
-# Carried while the ML-DSA-65 cryptosuite is proposed upstream (see specs/PQ_VID_HANDOFF.md
-# section 17): the two repositories are checked out beside this one with the patch applied.
-# Every Affinidi crate comes from the one checkout, or the patched proof crate and the
-# resolver would each bring their own copy of the key types.
-[patch.crates-io]
-affinidi-data-integrity = { path = "../affinidi-tdk-rs/crates/credentials/affinidi-data-integrity" }
-affinidi-secrets-resolver = { path = "../affinidi-tdk-rs/crates/core/affinidi-secrets-resolver" }
-affinidi-crypto = { path = "../affinidi-tdk-rs/crates/core/affinidi-crypto" }
-affinidi-encoding = { path = "../affinidi-tdk-rs/crates/core/affinidi-encoding" }
-affinidi-did-common = { path = "../affinidi-tdk-rs/crates/identity/affinidi-did-common" }
-affinidi-rdf-encoding = { path = "../affinidi-tdk-rs/crates/credentials/affinidi-rdf-encoding" }
-didwebvh-rs = { path = "../didwebvh-rs" }
+tsp_sdk = { path = "./tsp_sdk", version = "0.17.0" }
+tsp_webvh = { path = "./tsp_webvh", version = "0.17.0" }

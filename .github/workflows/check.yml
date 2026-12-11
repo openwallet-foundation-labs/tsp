@@ -40,6 +40,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: |
           cargo test --features "${{ matrix.features }}"
+          cargo test -p tsp_webvh --features crypto-aws-lc-rs
 
   check-deployed-binaries:
     runs-on: ubuntu-latest

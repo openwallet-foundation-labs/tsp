@@ -50,6 +50,8 @@ dependencies = [
 [[package]]
 name = "affinidi-crypto"
 version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c4c39888fc0de81bd65c8572f8e7535d8a8f2cc2fc38f8f9423b8bf9b3d2c0a5"
 dependencies = [
  "affinidi-encoding",
  "base64 0.23.1",
@@ -74,6 +76,8 @@ dependencies = [
 [[package]]
 name = "affinidi-data-integrity"
 version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "217426960f1dd0abca6918a3ba7a1052aa8f7d0623b21eca3cbba3845ffb25da"
 dependencies = [
  "affinidi-crypto",
  "affinidi-encoding",
@@ -95,6 +99,8 @@ dependencies = [
 [[package]]
 name = "affinidi-did-common"
 version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8a1848de6d900fd3c4dcc15578343d3942c5cefaa14691b0d37fc92937baf785"
 dependencies = [
  "affinidi-crypto",
  "affinidi-encoding",
@@ -110,6 +116,8 @@ dependencies = [
 [[package]]
 name = "affinidi-encoding"
 version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd947547313b2b20a762dc7a135bc902ab59861e4fff55eebc01f956580fb695"
 dependencies = [
  "bs58",
  "serde",
@@ -121,6 +129,8 @@ dependencies = [
 [[package]]
 name = "affinidi-rdf-encoding"
 version = "0.1.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a0d6009216b8994a4d884f8b11d38ae8c8ecdc3d3f230429fec6c8bebe645af"
 dependencies = [
  "serde_json",
  "sha2 0.11.0",
@@ -131,6 +141,8 @@ dependencies = [
 [[package]]
 name = "affinidi-secrets-resolver"
 version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "865ac824299a4e02fbf5f11c47ea159529ab6221ea42cf8e87bfeb1b4d70b483"
 dependencies = [
  "affinidi-crypto",
  "affinidi-encoding",
@@ -1542,6 +1554,8 @@ dependencies = [
 [[package]]
 name = "didwebvh-rs"
 version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "27eaf7de13d4eaff0bcab597dc49ccd78353af9ba4efd3644453b1d15ec83ecd"
 dependencies = [
  "affinidi-data-integrity",
  "affinidi-did-common",
@@ -1819,7 +1833,7 @@ dependencies = [
 
 [[package]]
 name = "examples"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "assert_cmd",
  "async-stream",
@@ -5406,7 +5420,7 @@ dependencies = [
 
 [[package]]
 name = "tsp_javascript"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "serde",
  "serde-wasm-bindgen",
@@ -5419,7 +5433,7 @@ dependencies = [
 
 [[package]]
 name = "tsp_python"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "bytes",
  "futures",
@@ -5433,7 +5447,7 @@ dependencies = [
 
 [[package]]
 name = "tsp_sdk"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "arbitrary",
  "aries-askar",
@@ -5491,7 +5505,7 @@ dependencies = [
 
 [[package]]
 name = "tsp_webvh"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "aws-lc-rs",
  "bs58",
