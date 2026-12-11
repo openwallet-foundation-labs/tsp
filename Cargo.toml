@@ -117,4 +117,4 @@ tower-http = { version = "0.6.2", features = ["cors"] }
 proptest = "1.6"
 
 tsp_sdk = { path = "./tsp_sdk", version = "0.17.0" }
-tsp_webvh = { path = "./tsp_webvh", version = "0.17.0" }
+tsp_webvh = { path = "./tsp_webvh", version = "0.1.0" }

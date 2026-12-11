@@ -9,7 +9,7 @@ Post-quantum VIDs, and did:webvh as a crate of its own.
   in Python). The `pq` build feature is gone. JWK `kty` is `AKP`; `APK` still reads.
 - did:webvh logs can be signed with ML-DSA-65 (`mldsa65-jcs-2024`), witnessed by ML-DSA-65
   keys, and moved from Ed25519 to ML-DSA-65 (`update --update-key`). did:scid inherits.
-- New crate `tsp_webvh`: building and signing entries, and verifying logs behind a `Verifier`
+- New crate `tsp_webvh` 0.1.0: building and signing entries, and verifying logs behind a `Verifier`
   trait with a `Policy` of admitted cryptosuites. Backends: the crate's own verifier
   (default), Affinidi's `didwebvh-rs` (`backend-didwebvh-rs`). Cryptography is swappable:
   RustCrypto (default), AWS-LC (`crypto-aws-lc-rs`, FIPS module with `crypto-aws-lc-rs-fips`).
