@@ -5310,7 +5310,9 @@ name = "tsp-fuzz"
 version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
+ "serde_json",
  "tsp_sdk",
+ "tsp_webvh",
  "url",
 ]
 

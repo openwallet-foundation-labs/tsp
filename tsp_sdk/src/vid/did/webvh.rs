@@ -203,31 +203,79 @@ fn signer_for<'a>(
     }
 }
 
+/// Fetch one of the files a DID or a watcher serves, as text: `None` for a 404. The URL's
+/// host must be one the SDK fetches from, the client follows no redirect and consults no
+/// proxy, and the body must declare a length under [`MAX_FETCHED_BODY`]: a server that will
+/// not say how much it sends, or says too much, is not read.
+pub(crate) async fn fetch_text(url: &Url) -> Result<Option<String>, VidError> {
+    let host = url
+        .host_str()
+        .ok_or_else(|| VidError::WebVHError(format!("{url} has no host")))?;
+    crate::http_client::fetchable_host(host)
+        .map_err(|why| VidError::WebVHError(format!("{url}: {why}")))?;
+    if url.scheme() != "https"
+        && !(url.scheme() == "http" && crate::http_client::guard::is_local_name(host))
+    {
+        return Err(VidError::WebVHError(format!(
+            "{url}: only https, or http to localhost for development"
+        )));
+    }
+    let client = crate::http_client::guarded_client()
+        .map_err(|e| VidError::WebVHError(format!("{}: {}", e.context, e.source)))?;
+    let response = client
+        .get(url.clone())
+        .send()
+        .await
+        .map_err(|e| VidError::Http(url.to_string(), e))?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    // anything but success is refused, a redirect included: it is not followed
+    if !response.status().is_success() {
+        return Err(VidError::WebVHError(format!(
+            "{url}: HTTP {}",
+            response.status()
+        )));
+    }
+    match response.content_length() {
+        Some(n) if n <= MAX_FETCHED_BODY => {}
+        Some(n) => {
+            return Err(VidError::WebVHError(format!(
+                "{url}: {n} bytes is more than the {MAX_FETCHED_BODY} the SDK reads"
+            )));
+        }
+        None => {
+            return Err(VidError::WebVHError(format!(
+                "{url}: the response does not say its length"
+            )));
+        }
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|e| VidError::Http(url.to_string(), e))?;
+    if bytes.len() as u64 > MAX_FETCHED_BODY {
+        return Err(VidError::WebVHError(format!(
+            "{url}: more bytes than declared"
+        )));
+    }
+    String::from_utf8(bytes.to_vec())
+        .map(Some)
+        .map_err(|_| VidError::WebVHError(format!("{url}: the body is not UTF-8")))
+}
+
+pub use crate::http_client::MAX_FETCHED_BODY;
+
 /// The two files a `did:webvh` publishes, `did.jsonl` and, where there is one,
 /// `did-witness.json`, fetched from the DID's own URL. The SDK fetches them itself and hands
 /// them to the crate's verifier, so one fetch serves verification, the served versions the
 /// key-state check compares against, and the watcher comparison (flow 5).
 async fn fetch_served(id: &str) -> Result<(String, Option<String>), VidError> {
     let urls = tsp_webvh::url::served_urls(id)?;
-    let log = reqwest::get(urls.log.clone())
-        .await
-        .map_err(|e| VidError::Http(urls.log.to_string(), e))?
-        .error_for_status()
-        .map_err(|e| VidError::Http(urls.log.to_string(), e))?
-        .text()
-        .await
-        .map_err(|e| VidError::Http(urls.log.to_string(), e))?;
-    let witness = match reqwest::get(urls.witness.clone()).await {
-        Ok(r) if r.status() == reqwest::StatusCode::NOT_FOUND => None,
-        Ok(r) => Some(
-            r.error_for_status()
-                .map_err(|e| VidError::Http(urls.witness.to_string(), e))?
-                .text()
-                .await
-                .map_err(|e| VidError::Http(urls.witness.to_string(), e))?,
-        ),
-        Err(e) => return Err(VidError::Http(urls.witness.to_string(), e)),
-    };
+    let log = fetch_text(&urls.log)
+        .await?
+        .ok_or(VidError::ResolveVid("Not found"))?;
+    let witness = fetch_text(&urls.witness).await?;
     Ok((log, witness))
 }
 
@@ -270,20 +318,15 @@ pub async fn resolve(id: &str) -> Result<(Vid, serde_json::Value), VidError> {
 /// The log as a watcher holds it, `GET /log?scid=`, as its `versionId`s; `None` if the
 /// watcher holds no copy.
 pub async fn watcher_versions(watcher: &str, scid: &str) -> Result<Option<Vec<String>>, VidError> {
-    let url = format!("{}/log?scid={scid}", watcher.trim_end_matches('/'));
-    let response = reqwest::get(&url)
-        .await
-        .map_err(|e| VidError::Http(url.clone(), e))?;
-    if response.status() == reqwest::StatusCode::NOT_FOUND {
-        return Ok(None);
-    }
-    let log = response
-        .error_for_status()
-        .map_err(|e| VidError::Http(url.clone(), e))?
-        .text()
-        .await
-        .map_err(|e| VidError::Http(url, e))?;
-    Ok(Some(versions_of(&log)))
+    let url = watcher_url(watcher, &format!("log?scid={scid}"))?;
+    Ok(fetch_text(&url).await?.map(|log| versions_of(&log)))
+}
+
+/// A watcher's URL for `path`; the watcher is a URL the log names, so it is checked like a
+/// DID's host when fetched.
+fn watcher_url(watcher: &str, path: &str) -> Result<Url, VidError> {
+    Url::parse(&format!("{}/{path}", watcher.trim_end_matches('/')))
+        .map_err(|e| VidError::WebVHError(format!("watcher {watcher}: {e}")))
 }
 
 /// How a watcher's copy stands to the log the server serves, by `versionId`s.
@@ -327,26 +370,10 @@ pub async fn resolve_from_watcher(
     watcher: &str,
 ) -> Result<(Vid, serde_json::Value), VidError> {
     let scid = tsp_webvh::url::scid(id)?;
-    let base = watcher.trim_end_matches('/');
-    let fetch = |path: String| async move {
-        let r = reqwest::get(&path)
-            .await
-            .map_err(|e| VidError::Http(path.clone(), e))?;
-        if r.status() == reqwest::StatusCode::NOT_FOUND {
-            return Ok::<Option<String>, VidError>(None);
-        }
-        Ok(Some(
-            r.error_for_status()
-                .map_err(|e| VidError::Http(path.clone(), e))?
-                .text()
-                .await
-                .map_err(|e| VidError::Http(path, e))?,
-        ))
-    };
-    let Some(log) = fetch(format!("{base}/log?scid={scid}")).await? else {
+    let Some(log) = fetch_text(&watcher_url(watcher, &format!("log?scid={scid}"))?).await? else {
         return Err(VidError::ResolveVid("the watcher holds no copy of the log"));
     };
-    let witness = fetch(format!("{base}/witness?scid={scid}")).await?;
+    let witness = fetch_text(&watcher_url(watcher, &format!("witness?scid={scid}"))?).await?;
 
     resolve_copy(id, &log, witness.as_deref()).await
 }
@@ -1082,5 +1109,75 @@ mod tests {
             entry::proof(&Map::new(), &ed_multikey, &entry::now(), &refusing),
             Err(SecureAreaError::WrongKeyType(_))
         ));
+    }
+
+    /// A server answering one request with the given status line and headers, on localhost.
+    fn one_shot_server(response: &'static str) -> Url {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 4096];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        Url::parse(&format!("http://localhost:{port}/did.jsonl")).unwrap()
+    }
+
+    /// The fetch follows no redirect, reads no body that does not say its length or says too
+    /// much, and refuses hosts that are not public names or localhost.
+    #[tokio::test]
+    async fn the_fetch_is_guarded() {
+        let redirect = one_shot_server(
+            "HTTP/1.1 302 Found\r\nLocation: http://169.254.169.254/latest/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+        assert!(matches!(
+            fetch_text(&redirect).await,
+            Err(VidError::WebVHError(m)) if m.contains("302")
+        ));
+
+        let no_length = one_shot_server(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{}\r\n0\r\n\r\n",
+        );
+        assert!(matches!(
+            fetch_text(&no_length).await,
+            Err(VidError::WebVHError(m)) if m.contains("does not say its length")
+        ));
+
+        let too_big = one_shot_server(
+            "HTTP/1.1 200 OK\r\nContent-Length: 99999999\r\nConnection: close\r\n\r\n",
+        );
+        assert!(matches!(
+            fetch_text(&too_big).await,
+            Err(VidError::WebVHError(m)) if m.contains("more than")
+        ));
+
+        let fine =
+            one_shot_server("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+        assert_eq!(fetch_text(&fine).await.unwrap(), Some("{}".to_string()));
+
+        let missing = one_shot_server(
+            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+        assert_eq!(fetch_text(&missing).await.unwrap(), None);
+
+        // hosts the SDK does not fetch from, refused before any request
+        for url in [
+            "http://127.0.0.1:1/did.jsonl",
+            "https://169.254.169.254/did.jsonl",
+            "https://intranet/did.jsonl",
+            "https://printer.local/did.jsonl",
+            "http://example.com/did.jsonl",
+        ] {
+            assert!(
+                matches!(
+                    fetch_text(&Url::parse(url).unwrap()).await,
+                    Err(VidError::WebVHError(_))
+                ),
+                "{url}"
+            );
+        }
     }
 }
