@@ -1,0 +1,101 @@
+basic-create/dart: PASS
+basic-create/java: PASS
+basic-create/java-eecc: PASS
+basic-create/python: PASS
+basic-create/rust: PASS
+basic-create/ts: PASS
+basic-update/dart: PASS
+basic-update/java: PASS
+basic-update/java-eecc: PASS
+basic-update/python: PASS
+basic-update/rust: PASS
+basic-update/ts: PASS
+deactivate/dart: PASS
+deactivate/java: PASS
+deactivate/java-eecc: PASS
+deactivate/python: PASS
+deactivate/rust: PASS
+deactivate/ts: PASS
+idn-alabel-create/dart: PASS
+idn-alabel-create/java: PASS
+idn-alabel-create/java-eecc: PASS
+idn-alabel-create/python: PASS
+idn-alabel-create/rust: PASS
+idn-alabel-create/ts: PASS
+key-rotation/dart: PASS
+key-rotation/java: PASS
+key-rotation/java-eecc: PASS
+key-rotation/python: PASS
+key-rotation/rust: PASS
+key-rotation/ts: PASS
+multi-update/dart: PASS
+multi-update/java: PASS
+multi-update/java-eecc: PASS
+multi-update/python: PASS
+multi-update/rust: PASS
+multi-update/ts: PASS
+multiple-update-keys/java-eecc: PASS
+multiple-update-keys/python: PASS
+multiple-update-keys/rust: PASS
+multiple-update-keys/ts: PASS
+negative-cross-did-witness-replay/ts: PASS refused
+negative-did-key-body-fragment-mismatch/ts: PASS refused
+negative-dns-label-too-long/ts: SKIP url-only
+negative-duplicate-witness-ids/ts: PASS refused
+negative-fragment-leaks-into-domain/ts: SKIP url-only
+negative-lowercase-pct-port-ip/ts: SKIP url-only
+negative-path-traversal-did/ts: SKIP url-only
+negative-pct-encoded-ip-host/ts: SKIP url-only
+negative-pct-encoded-traversal/ts: SKIP url-only
+negative-portable-scid-swap/ts: PASS refused
+negative-pre-rotation-omit-updatekeys/ts: PASS refused
+negative-raw-unicode-domain/ts: SKIP url-only
+negative-scid-mismatch-genesis/ts: PASS refused
+negative-unknown-method-version/ts: PASS refused
+negative-versiontime-future/ts: PASS refused
+negative-versiontime-non-monotonic/ts: PASS refused
+negative-witness-update-threshold-not-met/ts: PASS refused
+negative-wrong-cryptosuite/ts: PASS refused
+negative-zero-witness-threshold/ts: PASS refused
+portable/dart: PASS
+portable/java: PASS
+portable/java-eecc: PASS
+portable/python: PASS
+portable/rust: PASS
+portable/ts: PASS
+portable-move/dart: PASS
+portable-move/java: PASS
+portable-move/java-eecc: PASS
+portable-move/python: PASS
+portable-move/rust: PASS
+portable-move/ts: PASS
+pre-rotation/dart: PASS
+pre-rotation/java: PASS
+pre-rotation/java-eecc: PASS
+pre-rotation/python: PASS
+pre-rotation/rust: PASS
+pre-rotation/ts: PASS
+pre-rotation-consume/dart: PASS
+pre-rotation-consume/java: PASS
+pre-rotation-consume/java-eecc: PASS
+pre-rotation-consume/python: PASS
+pre-rotation-consume/rust: PASS
+pre-rotation-consume/ts: PASS
+services/dart: PASS
+services/java: PASS
+services/java-eecc: PASS
+services/python: PASS
+services/rust: PASS
+services/ts: PASS
+witness-threshold/dart: PASS
+witness-threshold/java: PASS
+witness-threshold/java-eecc: PASS
+witness-threshold/python: PASS
+witness-threshold/rust: PASS
+witness-threshold/ts: PASS
+witness-update/dart: PASS
+witness-update/java: PASS
+witness-update/java-eecc: PASS
+witness-update/python: PASS
+witness-update/rust: DIFF witness
+witness-update/ts: PASS

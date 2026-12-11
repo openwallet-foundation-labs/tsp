@@ -594,7 +594,6 @@ impl AskarSecureStorage {
     }
 }
 
-#[cfg(not(feature = "pq"))]
 #[cfg(test)]
 mod test {
     use crate::{OwnedVid, RelationshipStatus, SecureStore, VerifiedVid};
@@ -636,6 +635,153 @@ mod test {
             let store = SecureStore::new();
             store.import(state).unwrap();
             assert!(store.has_private_vid(&id).unwrap());
+
+            vault.destroy().await.unwrap();
+        }
+    }
+
+    /// A wallet holding post-quantum keys reopens with them: a did:peer's ML-DSA-65 and
+    /// MLKEM768-X25519 keys sign and decrypt again, and a did:webvh's ML-DSA-65 keys come
+    /// back under their names, its update key with its type, and sign the next entry.
+    #[cfg(feature = "resolve")]
+    #[tokio::test]
+    async fn post_quantum_keys_survive_a_save_and_reopen() {
+        use crate::cesr::SignatureType;
+        use crate::definitions::{VidEncryptionKeyType, VidSignatureKeyType};
+        use crate::vid::did::webvh::{self, WebvhOptions};
+        use crate::{KeyType, ReceivedTspMessage, SecureArea};
+
+        fn relate(a_store: &SecureStore, a: &str, b_store: &SecureStore, b: &str) {
+            let (_, mut sealed) = a_store.make_relationship_request(a, b, None).unwrap();
+            let ReceivedTspMessage::RequestRelationship { thread_id, .. } =
+                b_store.open_message(&mut sealed).unwrap()
+            else {
+                panic!("not a relationship request");
+            };
+            let (_, mut sealed) = b_store
+                .make_relationship_accept(b, a, thread_id, None)
+                .unwrap();
+            assert!(matches!(
+                a_store.open_message(&mut sealed).unwrap(),
+                ReceivedTspMessage::AcceptRelationship { .. }
+            ));
+        }
+
+        fn exchange(
+            from_store: &SecureStore,
+            from: &str,
+            to_store: &SecureStore,
+            to: &str,
+            text: &[u8],
+        ) -> SignatureType {
+            let (_, mut sealed) = from_store.seal_message(from, to, text).unwrap();
+            let ReceivedTspMessage::GenericMessage {
+                message,
+                message_type,
+                ..
+            } = to_store.open_message(&mut sealed).unwrap()
+            else {
+                panic!("not a generic message");
+            };
+            assert_eq!(message, text);
+            message_type.signature_type
+        }
+
+        let url = "sqlite://test-pq.sqlite";
+        let classical_store = SecureStore::new();
+        let classical = OwnedVid::new_did_peer("tcp://127.0.0.1:1338".parse().unwrap());
+        classical_store
+            .add_private_vid(classical.clone(), None)
+            .unwrap();
+
+        let (pq_id, webvh_id, genesis, next_update_kid) = {
+            let vault = AskarSecureStorage::new(url, b"password").await.unwrap();
+            let store = SecureStore::new();
+            let pq = OwnedVid::new_did_peer_with_key_types(
+                "tcp://127.0.0.1:1337".parse().unwrap(),
+                VidSignatureKeyType::MlDsa65,
+                VidEncryptionKeyType::MlKem768X25519,
+            );
+            store.add_private_vid(pq.clone(), None).unwrap();
+            store.add_verified_vid(classical.clone(), None).unwrap();
+            classical_store.add_verified_vid(pq.clone(), None).unwrap();
+            relate(
+                &store,
+                pq.identifier(),
+                &classical_store,
+                classical.identifier(),
+            );
+
+            // a did:webvh whose message keys and update keys all live in the wallet's area
+            let (webvh, genesis, keys) = webvh::create_webvh_with(
+                store.secure_area(),
+                "example.com/endpoint/pq",
+                "tcp://example.com:1234".parse().unwrap(),
+                WebvhOptions {
+                    sig_key_type: VidSignatureKeyType::MlDsa65,
+                    enc_key_type: VidEncryptionKeyType::MlKem768X25519,
+                    update_key_type: VidSignatureKeyType::MlDsa65,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            store.add_private_vid(webvh.clone(), None).unwrap();
+
+            vault.persist(store.export().unwrap()).await.unwrap();
+            (
+                pq.identifier().to_string(),
+                webvh.identifier().to_string(),
+                genesis,
+                keys.next_update_kid,
+            )
+        };
+
+        {
+            let vault = AskarSecureStorage::open(url, b"password").await.unwrap();
+            let store = SecureStore::new();
+            store.import(vault.read().await.unwrap()).unwrap();
+
+            // private again: the keys came back under the names their types give them
+            assert!(store.has_private_vid(&pq_id).unwrap());
+            assert!(store.has_private_vid(&webvh_id).unwrap());
+
+            // the restored ML-DSA-65 key signs, the restored MLKEM768-X25519 key decrypts
+            let signature = exchange(
+                &store,
+                &pq_id,
+                &classical_store,
+                classical.identifier(),
+                b"signed after reopening",
+            );
+            assert_eq!(signature, SignatureType::MlDsa65);
+            let signature = exchange(
+                &classical_store,
+                classical.identifier(),
+                &store,
+                &pq_id,
+                b"decrypted after reopening",
+            );
+            assert_eq!(signature, SignatureType::Ed25519);
+
+            // the committed update key is back with its type and signs the next entry
+            assert_eq!(
+                store.secure_area().key_type(&next_update_kid).unwrap(),
+                KeyType::MlDsa65
+            );
+            let resolved = store.get_private_vid(&webvh_id).unwrap();
+            let doc = crate::vid::vid_to_did_document(resolved.vid());
+            let next = webvh::update_after(
+                store.secure_area().as_ref(),
+                &genesis,
+                doc,
+                &next_update_kid,
+            )
+            .unwrap();
+            assert_eq!(
+                next.log_entry["proof"][0]["cryptosuite"],
+                "mldsa65-jcs-2024"
+            );
 
             vault.destroy().await.unwrap();
         }

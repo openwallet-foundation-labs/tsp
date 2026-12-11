@@ -1,3 +1,4 @@
+import json
 import os
 import unittest
 
@@ -75,6 +76,62 @@ class AliceBob(unittest.TestCase):
 
             case other:
                 self.fail(f"unexpected message type {other}")
+
+    def test_post_quantum_vids_need_no_build_flag(self):
+        # key types are chosen per VID; a post-quantum peer and a classical one
+        # exchange messages, each direction taking its KEM from the receiver and
+        # its signature from the sender
+        pq = tsp.OwnedVid.new_did_peer_with_key_types(
+            "tcp://127.0.0.1:1337", "MlDsa65", "MlKem768X25519"
+        )
+        self.store.add_private_vid(pq)
+        with self.assertRaises(Exception):
+            tsp.OwnedVid.new_did_peer_with_key_types(
+                "tcp://127.0.0.1:1337", "Rsa", "X25519"
+            )
+
+        _url, request = self.store.make_relationship_request(
+            pq.identifier(), self.alice.identifier(), None
+        )
+        self.store.open_message(request)
+
+        for sender, receiver, signature in [
+            (pq, self.alice, tsp.SignatureType.MlDsa65),
+            (self.alice, pq, tsp.SignatureType.Ed25519),
+        ]:
+            _url, sealed = self.store.seal_message(
+                sender.identifier(), receiver.identifier(), b"across the suites"
+            )
+            match self.store.open_message(sealed):
+                case tsp.GenericMessage(
+                    got_sender, _receiver, received_message, crypto_type, signature_type
+                ):
+                    self.assertEqual(got_sender, sender.identifier())
+                    self.assertEqual(received_message, b"across the suites")
+                    self.assertEqual(crypto_type, tsp.CryptoType.HpkeBase)
+                    self.assertEqual(signature_type, signature)
+                case other:
+                    self.fail(f"unexpected message type {other}")
+
+    def test_post_quantum_did_webvh(self):
+        # a did:webvh whose message keys and log-signing keys are all post-quantum
+        vid, history = tsp.OwnedVid.new_did_webvh_with_key_types(
+            "example.com/endpoint/pq",
+            "tcp://127.0.0.1:1337",
+            "MlDsa65",
+            "MlKem768X25519",
+            "MlDsa65",
+        )
+        self.assertTrue(vid.identifier().startswith("did:webvh:"))
+        genesis = json.loads(history)
+        self.assertEqual(genesis["proof"][0]["cryptosuite"], "mldsa65-jcs-2024")
+        self.assertEqual(
+            genesis["state"]["verificationMethod"][0]["publicKeyJwk"]["kty"], "AKP"
+        )
+        with self.assertRaises(Exception):
+            tsp.OwnedVid.new_did_webvh_with_key_types(
+                "example.com/endpoint/pq", "tcp://127.0.0.1:1337", "Ed25519", "X25519", "Rsa"
+            )
 
     def test_make_relationship_request(self):
         url, sealed = self.store.make_relationship_request(

@@ -145,6 +145,10 @@ cargo test
 Running `cargo test` from the top level also exercises the Python and JavaScript bindings, which
 needs a working Python installation. To test only the library, run it in `tsp_sdk/` instead.
 
+did:webvh logs are verified by the `tsp_webvh` crate's own verifier. Affinidi's `didwebvh-rs`
+is a second backend (`--features webvh-didwebvh-rs`); it admits ML-DSA-65 logs only against the
+patched checkouts named in `.cargo/affinidi-patch.toml`, until the suite is released upstream.
+
 To build the documentation:
 
 ```sh

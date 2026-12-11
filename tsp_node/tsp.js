@@ -15,6 +15,7 @@ const CryptoType = {
 const SignatureType = {
     NoSignature: 0,
     Ed25519: 1,
+    MlDsa65: 2,
 }
 
 // How an upper layer's own payload is protected. TSP's control messages are

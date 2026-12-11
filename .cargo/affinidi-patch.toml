@@ -1,0 +1,16 @@
+# Opt-in: the Affinidi did:webvh backend against the sibling checkouts carrying the
+# mldsa65-jcs-2024 cryptosuite (branch mldsa65-jcs-2024 in ../affinidi-tdk-rs and
+# ../didwebvh-rs), until it is released upstream:
+#
+#   cargo --config .cargo/affinidi-patch.toml test -p tsp_webvh \
+#       --features backend-didwebvh-rs-patched
+#
+# Paths are relative to the workspace root, as cargo reads config files.
+[patch.crates-io]
+affinidi-data-integrity = { path = "../affinidi-tdk-rs/crates/credentials/affinidi-data-integrity" }
+affinidi-secrets-resolver = { path = "../affinidi-tdk-rs/crates/core/affinidi-secrets-resolver" }
+affinidi-crypto = { path = "../affinidi-tdk-rs/crates/core/affinidi-crypto" }
+affinidi-encoding = { path = "../affinidi-tdk-rs/crates/core/affinidi-encoding" }
+affinidi-did-common = { path = "../affinidi-tdk-rs/crates/identity/affinidi-did-common" }
+affinidi-rdf-encoding = { path = "../affinidi-tdk-rs/crates/credentials/affinidi-rdf-encoding" }
+didwebvh-rs = { path = "../didwebvh-rs" }

@@ -1,0 +1,45 @@
+{
+  "didDocument" : {
+    "@context" : [ "https://www.w3.org/ns/did/v1", "https://w3id.org/security/multikey/v1" ],
+    "id" : "did:webvh:QmaabEW24oBmQaPtmwpvFVYsTC6bXg7E9QQLdrb7zDpxTp:example.com",
+    "controller" : "did:webvh:QmaabEW24oBmQaPtmwpvFVYsTC6bXg7E9QQLdrb7zDpxTp:example.com",
+    "assertionMethod" : [ ],
+    "keyAgreement" : [ ],
+    "capabilityDelegation" : [ ],
+    "capabilityInvocation" : [ ],
+    "verificationMethod" : [ {
+      "id" : "did:webvh:QmaabEW24oBmQaPtmwpvFVYsTC6bXg7E9QQLdrb7zDpxTp:example.com#P5RDjVJG",
+      "type" : "Multikey",
+      "controller" : "did:webvh:QmaabEW24oBmQaPtmwpvFVYsTC6bXg7E9QQLdrb7zDpxTp:example.com",
+      "publicKeyMultibase" : "z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG"
+    }, {
+      "id" : "did:webvh:QmaabEW24oBmQaPtmwpvFVYsTC6bXg7E9QQLdrb7zDpxTp:example.com#ufuXSdxf",
+      "type" : "Multikey",
+      "controller" : "did:webvh:QmaabEW24oBmQaPtmwpvFVYsTC6bXg7E9QQLdrb7zDpxTp:example.com",
+      "publicKeyMultibase" : "z6MknGc3ocHs3zdPiJbnaaqDi58NGb4pk1Sp9WxWufuXSdxf"
+    } ],
+    "authentication" : [ "did:webvh:QmaabEW24oBmQaPtmwpvFVYsTC6bXg7E9QQLdrb7zDpxTp:example.com#P5RDjVJG", "did:webvh:QmaabEW24oBmQaPtmwpvFVYsTC6bXg7E9QQLdrb7zDpxTp:example.com#ufuXSdxf" ],
+    "alsoKnownAs" : [ "did:web:example.com" ],
+    "service" : [ {
+      "id" : "#files",
+      "type" : "relativeRef",
+      "serviceEndpoint" : "https://example.com/"
+    }, {
+      "@context" : "https://identity.foundation/linked-vp/contexts/v1",
+      "id" : "#whois",
+      "type" : "LinkedVerifiablePresentation",
+      "serviceEndpoint" : "https://example.com/whois.vp"
+    } ]
+  },
+  "didDocumentMetadata" : {
+    "created" : "2026-11-04T20:48:10Z",
+    "updated" : "2026-11-04T20:48:11Z",
+    "versionId" : "2-QmVedRT3tQQfEXWgj5NRabZcTb5viczJpW4SoHy1urqdK4",
+    "versionNumber" : 2,
+    "versionTime" : "2026-11-04T20:48:11Z",
+    "scid" : "QmaabEW24oBmQaPtmwpvFVYsTC6bXg7E9QQLdrb7zDpxTp"
+  },
+  "didResolutionMetadata" : {
+    "contentType" : "application/did+ld+json"
+  }
+}

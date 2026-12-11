@@ -298,6 +298,7 @@ impl AsyncSecureStore {
 
         let options = VerifyVidOptions {
             resolution_context: self.get_resolution_context(vid)?,
+            ..Default::default()
         };
         self.verify_vid_with_options(vid, None, options).await?;
 
@@ -457,31 +458,34 @@ impl AsyncSecureStore {
                 .map(str::to_string)
         };
 
-        let (verified_vid, metadata, gone) =
-            match crate::vid::verify_vid_with_options(vid, options).await {
-                Ok((v, m)) => (v, m, false),
-                Err(crate::vid::VidError::Deactivated(_)) => {
-                    return Ok(Resolution {
-                        outcome: ResolutionOutcome::Deactivated,
-                        watcher: WatcherCheck::NotAsked,
-                    });
-                }
-                // the server serves nothing: a watcher's copy, if one holds it and it
-                // verifies, is what the method lets a verifier resolve from
-                Err(e) if vid.starts_with("did:webvh:") => {
-                    let watcher = self
-                        .watcher()?
-                        .or_else(|| watcher_named(held_metadata.as_ref()));
-                    let Some(watcher) = watcher else {
-                        return Err(e.into());
-                    };
-                    let (v, m) = crate::vid::did::webvh::resolve_from_watcher(vid, &watcher)
+        let host_policy = options.host_policy;
+        let (verified_vid, metadata, gone) = match crate::vid::verify_vid_with_options(vid, options)
+            .await
+        {
+            Ok((v, m)) => (v, m, false),
+            Err(crate::vid::VidError::Deactivated(_)) => {
+                return Ok(Resolution {
+                    outcome: ResolutionOutcome::Deactivated,
+                    watcher: WatcherCheck::NotAsked,
+                });
+            }
+            // the server serves nothing: a watcher's copy, if one holds it and it
+            // verifies, is what the method lets a verifier resolve from
+            Err(e) if vid.starts_with("did:webvh:") => {
+                let watcher = self
+                    .watcher()?
+                    .or_else(|| watcher_named(held_metadata.as_ref()));
+                let Some(watcher) = watcher else {
+                    return Err(e.into());
+                };
+                let (v, m) =
+                    crate::vid::did::webvh::resolve_from_watcher_with(vid, &watcher, host_policy)
                         .await
                         .map_err(|_| e)?;
-                    (v, Some(m), true)
-                }
-                Err(e) => return Err(e.into()),
-            };
+                (v, Some(m), true)
+            }
+            Err(e) => return Err(e.into()),
+        };
         let verified_vid_id = verified_vid.identifier().to_string();
 
         // the held tip: key state that replaces what is held rather than continuing it is
@@ -532,37 +536,40 @@ impl AsyncSecureStore {
                 .and_then(|m| m["webvh_meta_data"]["scid"].as_str())
                 .unwrap_or_default()
                 .to_string();
-            watcher_check = match crate::vid::did::webvh::watcher_versions(&watcher, &scid).await {
-                Err(e) => WatcherCheck::Unreachable(watcher, e.to_string()),
-                Ok(None) => WatcherCheck::HoldsNothing(watcher),
-                Ok(Some(watched)) => {
-                    use crate::vid::did::webvh::WatcherComparison::*;
-                    match crate::vid::did::webvh::compare_with_watcher(&served, &watched) {
-                        Same | ServerAhead => WatcherCheck::Agrees(watcher),
-                        WatcherEmpty => WatcherCheck::HoldsNothing(watcher),
-                        WatcherAhead | Fork => {
-                            let kind = if matches!(
-                                crate::vid::did::webvh::compare_with_watcher(&served, &watched),
-                                WatcherAhead
-                            ) {
-                                Contradiction::Rollback
-                            } else {
-                                Contradiction::Fork
-                            };
-                            if held_before.is_some() {
-                                self.suspend_key_state(
-                                    &verified_vid_id,
-                                    KeyStateDoubt::Conflicting,
-                                )?;
+            watcher_check =
+                match crate::vid::did::webvh::watcher_versions_with(&watcher, &scid, host_policy)
+                    .await
+                {
+                    Err(e) => WatcherCheck::Unreachable(watcher, e.to_string()),
+                    Ok(None) => WatcherCheck::HoldsNothing(watcher),
+                    Ok(Some(watched)) => {
+                        use crate::vid::did::webvh::WatcherComparison::*;
+                        match crate::vid::did::webvh::compare_with_watcher(&served, &watched) {
+                            Same | ServerAhead => WatcherCheck::Agrees(watcher),
+                            WatcherEmpty => WatcherCheck::HoldsNothing(watcher),
+                            WatcherAhead | Fork => {
+                                let kind = if matches!(
+                                    crate::vid::did::webvh::compare_with_watcher(&served, &watched),
+                                    WatcherAhead
+                                ) {
+                                    Contradiction::Rollback
+                                } else {
+                                    Contradiction::Fork
+                                };
+                                if held_before.is_some() {
+                                    self.suspend_key_state(
+                                        &verified_vid_id,
+                                        KeyStateDoubt::Conflicting,
+                                    )?;
+                                }
+                                return Ok(Resolution {
+                                    outcome: ResolutionOutcome::Contradiction(kind),
+                                    watcher: WatcherCheck::Agrees(watcher),
+                                });
                             }
-                            return Ok(Resolution {
-                                outcome: ResolutionOutcome::Contradiction(kind),
-                                watcher: WatcherCheck::Agrees(watcher),
-                            });
                         }
                     }
-                }
-            };
+                };
         }
 
         let outcome = if gone {
@@ -1504,6 +1511,7 @@ impl AsyncSecureStore {
     ) -> Result<ReceivedTspMessage, Error> {
         let options = VerifyVidOptions {
             resolution_context: self.get_resolution_context(vid)?,
+            ..Default::default()
         };
         self.verify_vid_with_options(vid, None, options).await?;
 
@@ -1649,6 +1657,7 @@ mod tests {
         });
         let options = VerifyVidOptions {
             resolution_context: Some(context),
+            ..Default::default()
         };
 
         let resolved = verification_resolution_context(
@@ -1675,6 +1684,7 @@ mod tests {
                 source_method: ScidSourceMethod::Webvh,
                 locator: ScidLocator::Src("did:webvh:testscid:example.com:explicit".to_string()),
             })),
+            ..Default::default()
         };
 
         let resolved = verification_resolution_context("did:web:example.com:alice", &options)

@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["tsp_sdk", "examples", "fuzz", "tsp_python", "tsp_javascript"]
+members = ["tsp_sdk", "tsp_webvh", "examples", "fuzz", "tsp_python", "tsp_javascript"]
 exclude = ["demo"]
 
 [workspace.package]
-version = "0.16.0"
+version = "0.17.0"
 edition = "2024"
 license = "Apache-2.0 OR MIT"
 repository = "https://github.com/openwallet-foundation-labs/tsp"
@@ -12,7 +12,7 @@ homepage = "https://github.com/openwallet-foundation-labs/tsp"
 readme = "./README.md"
 description = "Rust implementation of the Trust Spanning Protocol"
 publish = false
-rust-version = "1.88"
+rust-version = "1.95"
 
 [workspace.dependencies]
 # generic
@@ -95,7 +95,7 @@ reqwest = { version = "0.12.12", default-features = false, features = [
 ] }
 #
 # webvh
-didwebvh-rs = "=0.1.10"
+didwebvh-rs = { version = "0.9", default-features = false }
 
 # Python bindings
 pyo3 = { version = "0.29", features = ["serde"] }
@@ -116,4 +116,5 @@ tower-http = { version = "0.6.2", features = ["cors"] }
 # property-based testing
 proptest = "1.6"
 
-tsp_sdk = { path = "./tsp_sdk", version = "0.16.0" }
+tsp_sdk = { path = "./tsp_sdk", version = "0.17.0" }
+tsp_webvh = { path = "./tsp_webvh", version = "0.1.0" }

@@ -175,7 +175,8 @@ pub async fn resolve(
 
     match resolved.source_method {
         ScidSourceMethod::Webvh => {
-            let (source_vid, source_metadata) = webvh::resolve(&resolved.source_did).await?;
+            let (source_vid, source_metadata) =
+                webvh::resolve_with(&resolved.source_did, options.host_policy).await?;
 
             if source_vid.identifier() != resolved.source_did {
                 return Err(VidError::SourceDidMismatch(resolved.source_did));
@@ -213,10 +214,20 @@ pub async fn create(
     transport: Url,
     context: ScidResolutionContext,
 ) -> Result<ScidCreateResult, VidError> {
+    create_with(area, transport, context, webvh::WebvhOptions::default()).await
+}
+
+/// [`create`] with explicit options for the `did:webvh` source, its key types among them.
+pub async fn create_with(
+    area: &std::sync::Arc<crate::SoftwareSecureArea>,
+    transport: Url,
+    context: ScidResolutionContext,
+    source_options: webvh::WebvhOptions,
+) -> Result<ScidCreateResult, VidError> {
     match (&context.source_method, &context.locator) {
         (ScidSourceMethod::Webvh, ScidLocator::Src(src)) => {
             let (source_private_vid, source_history, keys) =
-                webvh::create_webvh(area, src, transport).await?;
+                webvh::create_webvh_with(area, src, transport, source_options).await?;
             let source_did = source_private_vid.identifier().to_string();
             let presented_id = presented_did_from_source(&source_did)?;
             let source_vid = source_private_vid.vid().clone();
@@ -273,6 +284,35 @@ pub async fn update(
     private_vid: &OwnedVid,
     metadata: ScidVidMetadata,
 ) -> Result<ScidUpdateResult, VidError> {
+    update_to(area, private_vid, metadata, None).await
+}
+
+/// [`update`] with the type of the source log's committed successor chosen; see
+/// [`webvh::update_after_to`].
+pub async fn update_to(
+    area: &dyn crate::SecureArea,
+    private_vid: &OwnedVid,
+    metadata: ScidVidMetadata,
+    successor: Option<crate::definitions::VidSignatureKeyType>,
+) -> Result<ScidUpdateResult, VidError> {
+    update_to_with(
+        area,
+        private_vid,
+        metadata,
+        successor,
+        crate::vid::HostPolicy::default(),
+    )
+    .await
+}
+
+/// [`update_to`] fetching the source's served log under `policy`.
+pub async fn update_to_with(
+    area: &dyn crate::SecureArea,
+    private_vid: &OwnedVid,
+    metadata: ScidVidMetadata,
+    successor: Option<crate::definitions::VidSignatureKeyType>,
+    policy: crate::vid::HostPolicy,
+) -> Result<ScidUpdateResult, VidError> {
     let private_state = metadata
         .private_state
         .clone()
@@ -285,10 +325,12 @@ pub async fn update(
                 private_state.source_did.clone(),
                 private_vid.endpoint().clone(),
             );
-            let update_result = webvh::update(
+            let update_result = webvh::update_to_with(
                 area,
                 crate::vid::vid_to_did_document(source_private_vid.vid()),
                 &update_kid,
+                successor,
+                policy,
             )
             .await?;
 
@@ -529,6 +571,56 @@ mod tests {
             resolve_source(&did, None),
             Err(VidError::ResolutionContextRequired(_))
         ));
+    }
+
+    /// A did:scid whose source is a did:webvh with ML-DSA-65 message and update keys: the
+    /// source's first entry carries the ML-DSA-65 cryptosuite, resolves as any did:webvh, and
+    /// records the ML-DSA-65 update key the presented identifier rests on.
+    #[cfg(all(feature = "async", not(target_arch = "wasm32")))]
+    #[tokio::test]
+    async fn a_did_scid_over_a_post_quantum_webvh_source() {
+        use crate::definitions::{VidEncryptionKeyType, VidSignatureKeyType};
+        let area = std::sync::Arc::new(crate::SoftwareSecureArea::new());
+        let result = create_with(
+            &area,
+            "tcp://example.com:1234".parse().unwrap(),
+            ScidResolutionContext {
+                version: 1,
+                method: ScidMethod::Vh,
+                source_method: ScidSourceMethod::Webvh,
+                locator: ScidLocator::Src("example.com/endpoint/scid".to_string()),
+            },
+            webvh::WebvhOptions {
+                sig_key_type: VidSignatureKeyType::MlDsa65,
+                enc_key_type: VidEncryptionKeyType::MlKem768X25519,
+                update_key_type: VidSignatureKeyType::MlDsa65,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(
+            result
+                .private_vid
+                .identifier()
+                .starts_with("did:scid:vh:1:")
+        );
+        let genesis = result.source_history.as_ref().unwrap();
+        assert_eq!(genesis["proof"][0]["cryptosuite"], "mldsa65-jcs-2024");
+
+        let (source, metadata) = webvh::resolve_copy(
+            &result.metadata.scid.source_did,
+            &format!("{genesis}\n"),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(source.identifier(), result.source_vid.identifier());
+        assert_eq!(source.signature_key_type(), VidSignatureKeyType::MlDsa65);
+        assert_eq!(
+            metadata["update_keys"],
+            serde_json::json!([genesis["parameters"]["updateKeys"][0]])
+        );
     }
 
     #[test]

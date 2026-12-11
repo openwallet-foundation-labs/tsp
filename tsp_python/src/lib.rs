@@ -712,11 +712,59 @@ impl From<tsp_sdk::ReceivedTspMessage> for FlatReceivedTspMessage {
 #[derive(Clone)]
 struct OwnedVid(tsp_sdk::OwnedVid);
 
+fn parse_signature_key_type(name: &str) -> PyResult<tsp_sdk::definitions::VidSignatureKeyType> {
+    use tsp_sdk::definitions::VidSignatureKeyType;
+    match name {
+        "Ed25519" => Ok(VidSignatureKeyType::Ed25519),
+        "MlDsa65" => Ok(VidSignatureKeyType::MlDsa65),
+        other => Err(PyException::new_err(format!(
+            "unknown signature key type {other}: expected Ed25519 or MlDsa65"
+        ))),
+    }
+}
+
+fn parse_key_types(
+    signature_key: &str,
+    encryption_key: &str,
+) -> PyResult<(
+    tsp_sdk::definitions::VidSignatureKeyType,
+    tsp_sdk::definitions::VidEncryptionKeyType,
+)> {
+    use tsp_sdk::definitions::VidEncryptionKeyType;
+    let sig = parse_signature_key_type(signature_key)?;
+    let enc = match encryption_key {
+        "X25519" => VidEncryptionKeyType::X25519,
+        "MlKem768X25519" => VidEncryptionKeyType::MlKem768X25519,
+        other => {
+            return Err(PyException::new_err(format!(
+                "unknown encryption key type {other}: expected X25519 or MlKem768X25519"
+            )));
+        }
+    };
+    Ok((sig, enc))
+}
+
 #[pymethods]
 impl OwnedVid {
     #[staticmethod]
     fn new_did_peer(url: String) -> Self {
         OwnedVid(tsp_sdk::OwnedVid::new_did_peer(url.parse().unwrap()))
+    }
+
+    /// A `did:peer` with explicit key types: `signature_key` is `"Ed25519"` or `"MlDsa65"`,
+    /// `encryption_key` is `"X25519"` or `"MlKem768X25519"`.
+    #[staticmethod]
+    fn new_did_peer_with_key_types(
+        url: String,
+        signature_key: &str,
+        encryption_key: &str,
+    ) -> PyResult<Self> {
+        let (sig, enc) = parse_key_types(signature_key, encryption_key)?;
+        Ok(OwnedVid(tsp_sdk::OwnedVid::new_did_peer_with_key_types(
+            url.parse().map_err(py_exception)?,
+            sig,
+            enc,
+        )))
     }
 
     #[staticmethod]
@@ -740,6 +788,43 @@ impl OwnedVid {
                 &area,
                 &did_name,
                 transport.parse().map_err(py_exception)?,
+            )
+            .await
+            .map_err(py_exception)?;
+
+            Ok((
+                OwnedVid(private_vid),
+                serde_json::to_string(&history).map_err(py_exception)?,
+            ))
+        })?
+    }
+
+    /// A `did:webvh` with explicit key types: `signature_key` and `update_key` are `"Ed25519"`
+    /// or `"MlDsa65"`, `encryption_key` is `"X25519"` or `"MlKem768X25519"`. `update_key` is
+    /// the type of the keys that sign the log. Returns the VID and its first log entry.
+    #[staticmethod]
+    fn new_did_webvh_with_key_types(
+        did_name: String,
+        transport: String,
+        signature_key: &str,
+        encryption_key: &str,
+        update_key: &str,
+    ) -> PyResult<(Self, String)> {
+        let (sig_key_type, enc_key_type) = parse_key_types(signature_key, encryption_key)?;
+        let update_key_type = parse_signature_key_type(update_key)?;
+        wait_for(async {
+            // the update keys are made in a throwaway area: this binding has never kept them
+            let area = std::sync::Arc::new(tsp_sdk::SoftwareSecureArea::new());
+            let (private_vid, history, _keys) = tsp_sdk::vid::did::webvh::create_webvh_with(
+                &area,
+                &did_name,
+                transport.parse().map_err(py_exception)?,
+                tsp_sdk::vid::did::webvh::WebvhOptions {
+                    sig_key_type,
+                    enc_key_type,
+                    update_key_type,
+                    ..Default::default()
+                },
             )
             .await
             .map_err(py_exception)?;

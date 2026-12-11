@@ -87,6 +87,17 @@ pub fn create_test_vid_pair() -> (OwnedVid, OwnedVid) {
     (create_test_vid(), create_test_vid())
 }
 
+/// Create a test VID whose keys are post-quantum: ML-DSA-65 signing, MLKEM768-X25519 encryption.
+pub fn create_test_vid_pq() -> OwnedVid {
+    use crate::definitions::{VidEncryptionKeyType, VidSignatureKeyType};
+    let allocator = TestPortAllocator::new();
+    OwnedVid::new_did_peer_with_key_types(
+        url::Url::parse(&allocator.tcp_endpoint()).unwrap(),
+        VidSignatureKeyType::MlDsa65,
+        VidEncryptionKeyType::MlKem768X25519,
+    )
+}
+
 /// Load a test VID from a file.
 #[cfg(feature = "async")]
 pub async fn create_vid_from_file(path: &str) -> OwnedVid {

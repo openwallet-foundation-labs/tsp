@@ -139,13 +139,8 @@ pub fn cesr_decode_envelope(message: &mut [u8]) -> usize {
 
 pub enum VidVerifyInput {
     Peer(String),
-    Web {
-        did: String,
-        doc_json: String,
-    },
-    Webvh {
-        log_entry: didwebvh_rs::log_entry::LogEntry,
-    },
+    Web { did: String, doc_json: String },
+    Webvh { log_entry: serde_json::Value },
 }
 
 fn setup_did_peer() -> VidVerifyInput {
@@ -169,66 +164,30 @@ fn setup_did_web() -> VidVerifyInput {
 }
 
 fn setup_did_webvh() -> VidVerifyInput {
-    use base64ct::{Base64UrlUnpadded, Encoding};
-    use chrono::{FixedOffset, TimeZone};
-    use didwebvh_rs::{
-        DIDWebVHState, affinidi_secrets_resolver::secrets::Secret, parameters::Parameters,
-    };
-    use serde_json::json;
+    use ed25519_dalek::Signer as _;
+    use tsp_webvh::{KeyType, crypto::RustCrypto, write};
 
     let alice = fixture_owned_vid("alice");
-
+    let placeholder = "did:webvh:{SCID}:local:example";
     let mut doc_value = tsp_sdk::vid::did::web::vid_to_did_document(alice.vid());
-    doc_value["id"] = serde_json::Value::String("did:webvh:local:example".to_string());
-    let did_doc: DidDocument = serde_json::from_value(doc_value).unwrap();
+    doc_value["id"] = serde_json::Value::String(placeholder.to_string());
+    let state = doc_value.as_object().cloned().unwrap();
 
-    let update_key = [7u8; 32];
-    let signing_key = ed25519_dalek::SigningKey::from_bytes(&update_key);
-    let sigkey_private = signing_key.to_bytes().to_vec();
-    let sigkey_public = signing_key.verifying_key().to_bytes();
-
-    let mut webvh_signing_key = Secret::from_str(
-        "webvh-signing-key",
-        &json!({
-            "crv": "Ed25519",
-            "kty": "OKP",
-            "x": Base64UrlUnpadded::encode_string(&sigkey_public),
-            "d": Base64UrlUnpadded::encode_string(&sigkey_private),
-        }),
+    let signing_key = ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]);
+    let multikey = tsp_webvh::multikey(KeyType::Ed25519, signing_key.verifying_key().as_bytes());
+    let signer = |data: &[u8]| Ok(signing_key.sign(data).to_bytes().to_vec());
+    let log_entry = write::first_entry(
+        &RustCrypto,
+        placeholder,
+        "2026-01-01T00:00:00Z",
+        serde_json::Map::new(),
+        &multikey,
+        state,
+        &signer,
     )
     .unwrap();
 
-    let webvh_signing_key_public = webvh_signing_key.get_public_keymultibase().unwrap();
-    webvh_signing_key.id = [
-        "did:key:",
-        &webvh_signing_key_public,
-        "#",
-        &webvh_signing_key_public,
-    ]
-    .concat();
-
-    let params = Parameters::new()
-        .with_update_keys(vec![webvh_signing_key_public])
-        .build();
-
-    let mut webvh = DIDWebVHState::default();
-    let did_doc_value = serde_json::to_value(&did_doc).unwrap();
-    let fixed_time = FixedOffset::east_opt(0)
-        .unwrap()
-        .with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
-        .unwrap();
-    let log_entry_state = webvh
-        .create_log_entry(
-            Some(fixed_time),
-            &did_doc_value,
-            &params,
-            &webvh_signing_key,
-        )
-        .unwrap();
-
-    VidVerifyInput::Webvh {
-        log_entry: log_entry_state.log_entry.clone(),
-    }
+    VidVerifyInput::Webvh { log_entry }
 }
 
 pub fn setup_vid_verify(benchmark_id: &'static str) -> VidVerifyInput {
@@ -258,9 +217,7 @@ pub fn vid_verify(input: &VidVerifyInput) -> usize {
             black_box(vid.identifier().len())
         }
         VidVerifyInput::Webvh { log_entry } => {
-            use didwebvh_rs::log_entry::LogEntryMethods;
-            let state = log_entry.get_state().to_owned();
-            let did_doc: DidDocument = serde_json::from_value(state).unwrap();
+            let did_doc: DidDocument = serde_json::from_value(log_entry["state"].clone()).unwrap();
             let did = did_doc.id.clone();
             let vid = tsp_sdk::vid::did::web::resolve_document(did_doc, &did).unwrap();
             black_box(vid.identifier().len())

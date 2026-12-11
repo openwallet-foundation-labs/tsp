@@ -19,7 +19,6 @@ fuzzing = ["dep:arbitrary"]
 demo = []
 test-utils = ["dep:tempfile"]
 nacl = ["essr"]
-pq = ["essr"]
 bench-callgrind = ["dep:gungraun"]
 bench-criterion = ["dep:criterion"]
 bench-network-timings = []
@@ -39,7 +38,12 @@ async = [
   "dep:rustls-native-certs",
   "dep:quinn",
 ]
-resolve = ["serialize", "dep:reqwest", "dep:didwebvh-rs"]
+resolve = ["serialize", "dep:reqwest", "dep:tsp_webvh"]
+# verify did:webvh logs with Affinidi's `didwebvh-rs` instead of the crate's own verifier
+webvh-didwebvh-rs = ["tsp_webvh/backend-didwebvh-rs"]
+# the crate's own verifier over AWS-LC instead of RustCrypto; `-fips` over the validated module
+webvh-aws-lc-rs = ["tsp_webvh/crypto-aws-lc-rs"]
+webvh-aws-lc-rs-fips = ["tsp_webvh/crypto-aws-lc-rs-fips"]
 serialize = ["dep:serde_with"]
 use_local_certificate = []
 postgres = ["async", "aries-askar/postgres"]
@@ -95,8 +99,9 @@ arbitrary = { workspace = true, optional = true }
 async-trait = "0.1.88"
 tempfile = { version = "3.12", optional = true }
 
-# webvh
-didwebvh-rs = { workspace = true, optional = true }
+# webvh: the method behind one interface; the crate's own verifier unless the feature
+# `webvh-didwebvh-rs` selects Affinidi's, patched for ML-DSA-65 as the workspace manifest says
+tsp_webvh = { workspace = true, optional = true }
 
 # bench
 gungraun = { version = "0.17.0", optional = true }
@@ -143,7 +148,7 @@ required-features = ["resolve", "bench-callgrind"]
 [[bench]]
 name = "guardrail_pq"
 harness = false
-required-features = ["pq", "resolve", "bench-callgrind"]
+required-features = ["resolve", "bench-callgrind"]
 
 [[bench]]
 name = "throughput"
@@ -158,7 +163,7 @@ required-features = ["resolve", "bench-criterion"]
 [[bench]]
 name = "throughput_pq"
 harness = false
-required-features = ["pq", "resolve", "bench-criterion"]
+required-features = ["resolve", "bench-criterion"]
 
 [[bench]]
 name = "throughput_report"

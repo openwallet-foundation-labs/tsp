@@ -347,6 +347,32 @@ impl OwnedVid {
         OwnedVid(tsp_sdk::OwnedVid::new_did_peer(url.parse().unwrap()))
     }
 
+    /// A `did:peer` with explicit key types: `signature_key` is `"Ed25519"` or `"MlDsa65"`,
+    /// `encryption_key` is `"X25519"` or `"MlKem768X25519"`.
+    #[wasm_bindgen]
+    pub fn new_did_peer_with_key_types(
+        url: String,
+        signature_key: &str,
+        encryption_key: &str,
+    ) -> Result<OwnedVid, JsValue> {
+        use tsp_sdk::definitions::{VidEncryptionKeyType, VidSignatureKeyType};
+        let sig = match signature_key {
+            "Ed25519" => VidSignatureKeyType::Ed25519,
+            "MlDsa65" => VidSignatureKeyType::MlDsa65,
+            _ => return Err(JsValue::from_str("unknown signature key type")),
+        };
+        let enc = match encryption_key {
+            "X25519" => VidEncryptionKeyType::X25519,
+            "MlKem768X25519" => VidEncryptionKeyType::MlKem768X25519,
+            _ => return Err(JsValue::from_str("unknown encryption key type")),
+        };
+        Ok(OwnedVid(tsp_sdk::OwnedVid::new_did_peer_with_key_types(
+            url.parse().map_err(|_| JsValue::from_str("invalid url"))?,
+            sig,
+            enc,
+        )))
+    }
+
     #[wasm_bindgen]
     pub fn create_clone(&self) -> Self {
         OwnedVid(self.0.clone())

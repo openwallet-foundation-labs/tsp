@@ -10,6 +10,12 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 url = "2.5"
+serde_json = "1"
+
+[dependencies.tsp_webvh]
+path = "../tsp_webvh"
+default-features = false
+features = ["backend-native"]
 
 [dependencies.tsp_sdk]
 path = "../tsp_sdk"
@@ -32,6 +38,12 @@ bench = false
 [[bin]]
 name = "crypto_seal_open"
 path = "fuzz_targets/crypto_seal_open.rs"
+test = false
+doc = false
+bench = false
+[[bin]]
+name = "webvh_reader"
+path = "fuzz_targets/webvh_reader.rs"
 test = false
 doc = false
 bench = false

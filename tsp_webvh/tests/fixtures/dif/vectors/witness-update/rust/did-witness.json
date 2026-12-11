@@ -1,0 +1,23 @@
+[
+  {
+    "versionId": "2-QmT9zq4vRpeRfFxB5T3E93rCa4K3hGxvXGsQPFNx8Dzmka",
+    "proof": [
+      {
+        "type": "DataIntegrityProof",
+        "cryptosuite": "eddsa-jcs-2022",
+        "created": "2026-11-04T20:45:08Z",
+        "verificationMethod": "did:key:z6Mkrv5Cm2XCLumMPTqooLTCw6YDf421d7VdTziwrZ8vNf4L#z6Mkrv5Cm2XCLumMPTqooLTCw6YDf421d7VdTziwrZ8vNf4L",
+        "proofPurpose": "assertionMethod",
+        "proofValue": "z24ayWPpYuBbbs1G8TuWJd4Rfy6s4vyuRZZQeLLAowKVa7rexSX643UsYfgYs9Foyg533tngAJFpsn1uqFjJQh5xz"
+      },
+      {
+        "type": "DataIntegrityProof",
+        "cryptosuite": "eddsa-jcs-2022",
+        "created": "2026-11-04T20:45:08Z",
+        "verificationMethod": "did:key:z6MkjnHi6KJKx625x56sxudLoKdDVDABJ5VHHdXRFPUea7NP#z6MkjnHi6KJKx625x56sxudLoKdDVDABJ5VHHdXRFPUea7NP",
+        "proofPurpose": "assertionMethod",
+        "proofValue": "zbwpBsAGrA6966657tM4oBe7nsEJMuqAjEWP18ns89MgYZU8KJWMQqi5LPFyNS1sQvd6otxH9su21Zbyj54XJ8xt"
+      }
+    ]
+  }
+]

@@ -497,6 +497,7 @@ pub(crate) fn verify_detached(
             let verifying_key = ml_dsa::VerifyingKey::decode(
                 &EncodedVerifyingKey::<MlDsa65>::try_from(sender.verifying_key().as_slice())?,
             );
+            // pure ML-DSA with an empty context string, as `SecureArea::sign` documents
             ml_dsa::Verifier::verify(&verifying_key, signed_data, &signature)
                 .map_err(|err| Verify(sender.identifier().to_string(), err.to_string()))?;
         }
@@ -809,20 +810,22 @@ pub(crate) fn verify_payload<'a>(
     nonconfidential::verify_payload(sender, tsp_message)
 }
 
+/// The encryption key type a VID gets when its creator names none: X25519.
+///
+/// Every key type the SDK knows is always compiled in; which one a VID uses is
+/// chosen when the VID is made (`OwnedVid::bind_with_key_types`,
+/// `OwnedVid::new_did_peer_with_key_types`, `WebvhOptions`), and a peer's type
+/// is read from its VID. The default stays classical so that identifiers,
+/// wallets and test vectors made before post-quantum keys existed keep their
+/// meaning; a post-quantum VID is a choice, not a build.
 pub fn default_encryption_key_type() -> VidEncryptionKeyType {
-    if cfg!(feature = "pq") {
-        VidEncryptionKeyType::MlKem768X25519
-    } else {
-        VidEncryptionKeyType::X25519
-    }
+    VidEncryptionKeyType::X25519
 }
 
+/// The signature key type a VID gets when its creator names none: Ed25519.
+/// See [`default_encryption_key_type`].
 pub fn default_signature_key_type() -> VidSignatureKeyType {
-    if cfg!(feature = "pq") {
-        VidSignatureKeyType::MlDsa65
-    } else {
-        VidSignatureKeyType::Ed25519
-    }
+    VidSignatureKeyType::Ed25519
 }
 
 /// Generate a new encryption / decryption key pair with the default key type.

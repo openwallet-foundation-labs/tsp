@@ -79,6 +79,39 @@ describe('tsp node tests', function() {
         }
     });
 
+    it("post-quantum vids need no build flag", function() {
+        // key types are chosen per VID; each direction takes its KEM from the
+        // receiver and its signature from the sender
+        let store = new Store();
+
+        let pq = OwnedVid.new_did_peer_with_key_types("tcp://127.0.0.1:1337", "MlDsa65", "MlKem768X25519");
+        let classical = new_vid();
+        store.add_private_vid(pq);
+        store.add_private_vid(classical);
+
+        assert.throws(() => OwnedVid.new_did_peer_with_key_types("tcp://127.0.0.1:1337", "Rsa", "X25519"));
+
+        let { sealed: request } = store.make_relationship_request(pq.identifier(), classical.identifier(), null);
+        store.open_message(request);
+
+        for (const [sender, receiver, signature] of [
+            [pq, classical, SignatureType.MlDsa65],
+            [classical, pq, SignatureType.Ed25519],
+        ]) {
+            let { sealed } = store.seal_message(sender.identifier(), receiver.identifier(), "across the suites");
+            let received = store.open_message(sealed);
+
+            if (received instanceof GenericMessage) {
+                assert.strictEqual(received.sender, sender.identifier());
+                assert.strictEqual(String.fromCharCode.apply(null, received.message), "across the suites");
+                assert.strictEqual(received.crypto_type, CryptoType.HpkeBase);
+                assert.strictEqual(received.signature_type, signature);
+            } else {
+                assert.fail(`Unexpected message type: ${received}`);
+            }
+        }
+    });
+
     it("relationship accept", function() {
         let store = new Store();
         let alice = new_vid();

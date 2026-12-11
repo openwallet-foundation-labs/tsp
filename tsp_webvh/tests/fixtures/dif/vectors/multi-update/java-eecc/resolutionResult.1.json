@@ -1,0 +1,39 @@
+{
+  "didDocument" : {
+    "@context" : [ "https://www.w3.org/ns/did/v1", "https://w3id.org/security/multikey/v1" ],
+    "id" : "did:webvh:QmSji8oR1rQ1EL3xpgbHNGp92iWL6cizWQ4LuZxdQsSyzy:example.com",
+    "controller" : "did:webvh:QmSji8oR1rQ1EL3xpgbHNGp92iWL6cizWQ4LuZxdQsSyzy:example.com",
+    "assertionMethod" : [ ],
+    "keyAgreement" : [ ],
+    "capabilityDelegation" : [ ],
+    "capabilityInvocation" : [ ],
+    "verificationMethod" : [ {
+      "id" : "did:webvh:QmSji8oR1rQ1EL3xpgbHNGp92iWL6cizWQ4LuZxdQsSyzy:example.com#P5RDjVJG",
+      "type" : "Multikey",
+      "controller" : "did:webvh:QmSji8oR1rQ1EL3xpgbHNGp92iWL6cizWQ4LuZxdQsSyzy:example.com",
+      "publicKeyMultibase" : "z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG"
+    } ],
+    "authentication" : [ "did:webvh:QmSji8oR1rQ1EL3xpgbHNGp92iWL6cizWQ4LuZxdQsSyzy:example.com#P5RDjVJG" ],
+    "service" : [ {
+      "id" : "#files",
+      "type" : "relativeRef",
+      "serviceEndpoint" : "https://example.com/"
+    }, {
+      "@context" : "https://identity.foundation/linked-vp/contexts/v1",
+      "id" : "#whois",
+      "type" : "LinkedVerifiablePresentation",
+      "serviceEndpoint" : "https://example.com/whois.vp"
+    } ]
+  },
+  "didDocumentMetadata" : {
+    "created" : "2026-11-04T20:48:10Z",
+    "updated" : "2026-11-04T20:48:10Z",
+    "versionId" : "1-QmXNKaUDRj3ajEXjCsU9Dj7rWBZZBQzPyYFqMqqUFKdpce",
+    "versionNumber" : 1,
+    "versionTime" : "2026-11-04T20:48:10Z",
+    "scid" : "QmSji8oR1rQ1EL3xpgbHNGp92iWL6cizWQ4LuZxdQsSyzy"
+  },
+  "didResolutionMetadata" : {
+    "contentType" : "application/did+ld+json"
+  }
+}

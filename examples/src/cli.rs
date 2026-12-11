@@ -12,7 +12,7 @@ use tsp_sdk::{
     ReceivedRelationshipDelivery, ReceivedRelationshipForm, ReceivedTspMessage, RelationshipStatus,
     SecureStorage, SendOptions, VerifiedVid, Vid, cesr,
     crypto::PayloadConfidentiality,
-    definitions::Digest,
+    definitions::{Digest, VidEncryptionKeyType, VidSignatureKeyType},
     vid::{
         ResolutionContext, VerifyVidOptions, VidError,
         did::{
@@ -78,6 +78,26 @@ fn parse_confidentiality(value: &str) -> Result<PayloadConfidentiality, String> 
     }
 }
 
+fn parse_signature_key_type(value: &str) -> Result<VidSignatureKeyType, String> {
+    let normalized = value.to_ascii_lowercase().replace('_', "-");
+    match normalized.as_str() {
+        "ed25519" => Ok(VidSignatureKeyType::Ed25519),
+        "ml-dsa-65" | "mldsa65" => Ok(VidSignatureKeyType::MlDsa65),
+        _ => Err(format!("invalid signature key type: {value}")),
+    }
+}
+
+fn parse_encryption_key_type(value: &str) -> Result<VidEncryptionKeyType, String> {
+    let normalized = value.to_ascii_lowercase().replace('_', "-");
+    match normalized.as_str() {
+        "x25519" => Ok(VidEncryptionKeyType::X25519),
+        "mlkem768-x25519" | "x25519mlkem768" | "x25519-mlkem768" => {
+            Ok(VidEncryptionKeyType::MlKem768X25519)
+        }
+        _ => Err(format!("invalid encryption key type: {value}")),
+    }
+}
+
 fn parse_crypto_type(value: &str) -> Result<cesr::CryptoType, String> {
     let normalized = value.to_ascii_lowercase().replace('_', "-");
     match normalized.as_str() {
@@ -116,6 +136,11 @@ struct Cli {
     verbose: bool,
     #[arg(short, long, help = "Always answer yes to any prompts")]
     yes: bool,
+    #[arg(
+        long,
+        help = "Fetch did:webvh logs and watcher copies from private and local hosts too (a deployment on a private network); by default only public hosts and localhost"
+    )]
+    allow_private_hosts: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -168,6 +193,24 @@ enum Commands {
         src: Option<String>,
         #[arg(long)]
         peer_src: Option<String>,
+        #[arg(
+            long,
+            value_parser = parse_signature_key_type,
+            help = "The VID's signing key type: ed25519 (default) or ml-dsa-65"
+        )]
+        signature_key: Option<VidSignatureKeyType>,
+        #[arg(
+            long,
+            value_parser = parse_encryption_key_type,
+            help = "The VID's encryption key type: x25519 (default) or mlkem768-x25519"
+        )]
+        encryption_key: Option<VidEncryptionKeyType>,
+        #[arg(
+            long,
+            value_parser = parse_signature_key_type,
+            help = "webvh and scid: the type of the keys that sign the log, ed25519 (default) or ml-dsa-65"
+        )]
+        update_key: Option<VidSignatureKeyType>,
     },
     #[command(
         about = "Update the DID:WEBVH: a new transport, new TSP keys, or both, as a new log entry"
@@ -175,6 +218,12 @@ enum Commands {
     Update {
         #[arg(help = "VID or Alias to update")]
         vid: String,
+        #[arg(
+            long,
+            value_parser = parse_signature_key_type,
+            help = "webvh and scid: the type of the successor key this entry commits, ed25519 or ml-dsa-65; the current key's type if not given"
+        )]
+        update_key: Option<VidSignatureKeyType>,
     },
     #[command(
         arg_required_else_help = true,
@@ -711,6 +760,11 @@ async fn run() -> Result<(), Error> {
 
     let server: String = args.server;
     let did_server = args.did_server;
+    let host_policy = if args.allow_private_hosts {
+        tsp_sdk::vid::HostPolicy::AllowPrivate
+    } else {
+        tsp_sdk::vid::HostPolicy::PublicOnly
+    };
 
     let client = reqwest::ClientBuilder::new()
         .user_agent(format!("TSP CLI / {}", env!("CARGO_PKG_VERSION")));
@@ -765,6 +819,7 @@ async fn run() -> Result<(), Error> {
             let context = build_scid_resolution_context(&vid, source_method, src, peer_src)?;
             let options = VerifyVidOptions {
                 resolution_context: context.clone().map(ResolutionContext::Scid),
+                host_policy,
             };
             vid_wallet.set_watcher(watcher)?;
 
@@ -817,12 +872,20 @@ async fn run() -> Result<(), Error> {
             source_method,
             src,
             peer_src,
+            signature_key,
+            encryption_key,
+            update_key,
         } => {
             let transport = if let Some(address) = tcp {
                 Url::parse(&format!("tcp://{address}")).unwrap()
             } else {
                 Url::parse(&format!("https://{server}/endpoint/[vid_placeholder]",)).unwrap()
             };
+            let sig_key_type =
+                signature_key.unwrap_or_else(tsp_sdk::crypto::default_signature_key_type);
+            let enc_key_type =
+                encryption_key.unwrap_or_else(tsp_sdk::crypto::default_encryption_key_type);
+            let update_key_type = update_key.unwrap_or_default();
 
             let (private_vid, metadata) = match r#type {
                 DidType::Web => (
@@ -833,12 +896,18 @@ async fn run() -> Result<(), Error> {
                         &username,
                         alias,
                         &client,
+                        sig_key_type,
+                        enc_key_type,
                     )
                     .await?,
                     None,
                 ),
                 DidType::Peer => {
-                    let private_vid = OwnedVid::new_did_peer(transport);
+                    let private_vid = OwnedVid::new_did_peer_with_key_types(
+                        transport,
+                        sig_key_type,
+                        enc_key_type,
+                    );
 
                     vid_wallet.set_alias(username, private_vid.identifier().to_string())?;
 
@@ -846,10 +915,16 @@ async fn run() -> Result<(), Error> {
                     (private_vid, None)
                 }
                 DidType::Webvh => {
-                    let (private_vid, history, keys) = tsp_sdk::vid::did::webvh::create_webvh(
+                    let (private_vid, history, keys) = tsp_sdk::vid::did::webvh::create_webvh_with(
                         vid_wallet.secure_area(),
                         &format!("{did_server}/endpoint/{username}"),
                         transport,
+                        tsp_sdk::vid::did::webvh::WebvhOptions {
+                            sig_key_type,
+                            enc_key_type,
+                            update_key_type,
+                            ..Default::default()
+                        },
                     )
                     .await?;
 
@@ -921,10 +996,16 @@ async fn run() -> Result<(), Error> {
                     let default_src = format!("{did_server}/endpoint/{username}");
                     let context =
                         build_create_scid_context(source_method, src, peer_src, Some(default_src))?;
-                    let result = tsp_sdk::vid::did::scid::create(
+                    let result = tsp_sdk::vid::did::scid::create_with(
                         vid_wallet.secure_area(),
                         transport,
                         context.clone(),
+                        tsp_sdk::vid::did::webvh::WebvhOptions {
+                            sig_key_type,
+                            enc_key_type,
+                            update_key_type,
+                            ..Default::default()
+                        },
                     )
                     .await?;
 
@@ -945,6 +1026,7 @@ async fn run() -> Result<(), Error> {
                     let (_, verified_metadata) = verify_vid_with_options(
                         result.private_vid.identifier(),
                         VerifyVidOptions {
+                            host_policy,
                             resolution_context: Some(
                                 vid_wallet
                                     .get_resolution_context(result.private_vid.identifier())?
@@ -981,7 +1063,7 @@ async fn run() -> Result<(), Error> {
             vid_wallet.add_private_vid(private_vid.clone(), metadata)?;
             info!("created VID {}", private_vid.identifier());
         }
-        Commands::Update { vid } => {
+        Commands::Update { vid, update_key } => {
             let vid_alias = vid_wallet.try_resolve_alias(&vid)?;
             info!("Updating VID {vid_alias}");
             let exported = vid_wallet
@@ -995,10 +1077,12 @@ async fn run() -> Result<(), Error> {
             if let Some(metadata) = exported.metadata.clone()
                 && let Ok(scid_metadata) = serde_json::from_value::<ScidVidMetadata>(metadata)
             {
-                let update_result = tsp_sdk::vid::did::scid::update(
+                let update_result = tsp_sdk::vid::did::scid::update_to_with(
                     vid_wallet.secure_area().as_ref(),
                     &private_vid,
                     scid_metadata,
+                    update_key,
+                    host_policy,
                 )
                 .await
                 .map_err(map_scid_update_error)?;
@@ -1025,6 +1109,7 @@ async fn run() -> Result<(), Error> {
                     update_result.private_vid.identifier(),
                     VerifyVidOptions {
                         resolution_context: Some(context),
+                        host_policy,
                     },
                 )
                 .await
@@ -1036,7 +1121,7 @@ async fn run() -> Result<(), Error> {
                 info!("VID updated with presented/source scid flow");
             } else {
                 let (resolved_vid, metadata) =
-                    tsp_sdk::vid::did::webvh::resolve(&vid_alias).await?;
+                    tsp_sdk::vid::did::webvh::resolve_with(&vid_alias, host_policy).await?;
                 let new_vid =
                     OwnedVid::bind(resolved_vid.identifier(), resolved_vid.endpoint().clone());
                 let metadata: WebvhMetadata = serde_json::from_value(metadata)
@@ -1081,10 +1166,12 @@ async fn run() -> Result<(), Error> {
                         name
                     };
 
-                let update_result = tsp_sdk::vid::did::webvh::update(
+                let update_result = tsp_sdk::vid::did::webvh::update_to_with(
                     vid_wallet.secure_area().as_ref(),
                     vid_to_did_document(new_vid.vid()),
                     &update_kid,
+                    update_key,
+                    host_policy,
                 )
                 .await?;
 
@@ -1839,6 +1926,7 @@ fn show_local(vids: &[ExportVid], aliases: &Aliases) -> Result<(), Error> {
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn create_did_web(
     did_server: &str,
     transport: Url,
@@ -1846,6 +1934,8 @@ async fn create_did_web(
     username: &str,
     alias: Option<String>,
     client: &reqwest::Client,
+    sig_key_type: VidSignatureKeyType,
+    enc_key_type: VidEncryptionKeyType,
 ) -> Result<OwnedVid, Error> {
     let did = format!(
         "did:web:{}:endpoint:{username}",
@@ -1864,7 +1954,7 @@ async fn create_did_web(
     )
     .unwrap();
 
-    let private_vid = OwnedVid::bind(&did, transport);
+    let private_vid = OwnedVid::bind_with_key_types(&did, transport, sig_key_type, enc_key_type);
     info!("created identity {}", private_vid.identifier());
 
     let response = client
@@ -1956,7 +2046,8 @@ fn show_relations(vids: &[ExportVid], vid: Option<String>, aliases: &Aliases) ->
             Base64::encode_string(vid.public_enckey.deref())
         );
         println!(
-            "\t public sign key: (Ed25519) {}",
+            "\t public sign key: ({:?}) {}",
+            vid.sig_key_type,
             Base64::encode_string(vid.public_sigkey.deref())
         );
         println!();

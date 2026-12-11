@@ -1,38 +1,38 @@
-#[cfg(any(feature = "nacl", not(feature = "pq")))]
+#[cfg(feature = "nacl")]
 fn main() {
     eprintln!(
-        "`throughput_pq` is only meaningful when built with `pq` and without `nacl`.\n\
+        "`throughput_pq` is only meaningful when built without `nacl`.\n\
 \n\
 Run it with:\n\
-  cargo bench -p tsp_sdk --bench throughput_pq --no-default-features --features pq,resolve\n"
+  cargo bench -p tsp_sdk --bench throughput_pq --no-default-features --features resolve\n"
     );
     std::process::exit(2);
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 use criterion::{Criterion, criterion_group, criterion_main};
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 mod bench_utils;
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 #[path = "common/criterion.rs"]
 mod bench_criterion;
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 use std::hint::black_box;
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 use tsp_sdk::{OwnedVid, definitions::Payload};
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 struct SealOpenCase {
     alice: OwnedVid,
     bob: OwnedVid,
     payload: Vec<u8>,
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 fn setup_seal_open(_benchmark_id: &'static str, payload_len: usize) -> SealOpenCase {
     let transport = "tcp://127.0.0.1:13371";
     SealOpenCase {
@@ -50,7 +50,7 @@ fn setup_seal_open(_benchmark_id: &'static str, payload_len: usize) -> SealOpenC
     }
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 fn seal_open_hpke_pq(case: &SealOpenCase) -> usize {
     let mut sealed = tsp_sdk::crypto::seal(
         black_box(&case.alice),
@@ -69,13 +69,13 @@ fn seal_open_hpke_pq(case: &SealOpenCase) -> usize {
     black_box(opened.as_bytes().len())
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 struct SignVerifyCase {
     alice: OwnedVid,
     payload: Vec<u8>,
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 fn setup_sign_verify(_benchmark_id: &'static str, payload_len: usize) -> SignVerifyCase {
     SignVerifyCase {
         alice: bench_utils::deterministic_owned_vid_mldsa65_x25519kyber768(
@@ -87,7 +87,7 @@ fn setup_sign_verify(_benchmark_id: &'static str, payload_len: usize) -> SignVer
     }
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 fn sign_verify_mldsa65(case: &SignVerifyCase) -> usize {
     let mut signed = tsp_sdk::crypto::sign(
         black_box(&case.alice),
@@ -102,7 +102,7 @@ fn sign_verify_mldsa65(case: &SignVerifyCase) -> usize {
     black_box(payload.len())
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 fn benches(c: &mut Criterion) {
     c.bench_function("throughput.crypto.seal_open.hpke_pq.direct.0B", |b| {
         let case = setup_seal_open("throughput.crypto.seal_open.hpke_pq.direct.0B", 0);
@@ -141,7 +141,7 @@ fn benches(c: &mut Criterion) {
     });
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 criterion_group!(name = throughput_pq; config = bench_criterion::default_config(); targets = benches);
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 criterion_main!(throughput_pq);

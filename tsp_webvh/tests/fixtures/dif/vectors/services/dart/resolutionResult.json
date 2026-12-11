@@ -1,0 +1,55 @@
+{
+  "didDocument": {
+    "@context": "https://www.w3.org/ns/did/v1",
+    "id": "did:webvh:QmPSDx4ebHrUxVZ6UTxt6kAsXJwNVLFR9ekQmUMnSg8Zxc:example.com",
+    "controller": "did:webvh:QmPSDx4ebHrUxVZ6UTxt6kAsXJwNVLFR9ekQmUMnSg8Zxc:example.com",
+    "verificationMethod": [
+      {
+        "id": "did:webvh:QmPSDx4ebHrUxVZ6UTxt6kAsXJwNVLFR9ekQmUMnSg8Zxc:example.com#P5RDjVJG",
+        "type": "Multikey",
+        "controller": "did:webvh:QmPSDx4ebHrUxVZ6UTxt6kAsXJwNVLFR9ekQmUMnSg8Zxc:example.com",
+        "publicKeyMultibase": "z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG"
+      }
+    ],
+    "authentication": [
+      "did:webvh:QmPSDx4ebHrUxVZ6UTxt6kAsXJwNVLFR9ekQmUMnSg8Zxc:example.com#P5RDjVJG"
+    ],
+    "assertionMethod": [
+      "did:webvh:QmPSDx4ebHrUxVZ6UTxt6kAsXJwNVLFR9ekQmUMnSg8Zxc:example.com#z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG"
+    ],
+    "service": [
+      {
+        "id": "#linked-domain",
+        "type": "LinkedDomains",
+        "serviceEndpoint": "https://example.com"
+      },
+      {
+        "id": "#messaging",
+        "type": "DIDCommMessaging",
+        "serviceEndpoint": "https://example.com/didcomm"
+      },
+      {
+        "id": "did:webvh:QmPSDx4ebHrUxVZ6UTxt6kAsXJwNVLFR9ekQmUMnSg8Zxc:example.com#files",
+        "type": "relativeRef",
+        "serviceEndpoint": "https://example.com/"
+      },
+      {
+        "@context": "https://identity.foundation/linked-vp/contexts/v1",
+        "id": "did:webvh:QmPSDx4ebHrUxVZ6UTxt6kAsXJwNVLFR9ekQmUMnSg8Zxc:example.com#whois",
+        "type": "LinkedVerifiablePresentation",
+        "serviceEndpoint": "https://example.com/whois.vp"
+      }
+    ]
+  },
+  "didDocumentMetadata": {
+    "created": "2026-11-04T20:48:38Z",
+    "updated": "2026-11-04T20:48:39Z",
+    "versionId": "2-QmZbMaJRnSaebtnz5Cjz61vQQx1b1DYb9Y7rD1DnhUw2HH",
+    "versionNumber": 2,
+    "versionTime": "2026-11-04T20:48:39Z",
+    "scid": "QmPSDx4ebHrUxVZ6UTxt6kAsXJwNVLFR9ekQmUMnSg8Zxc"
+  },
+  "didResolutionMetadata": {
+    "contentType": "application/did+ld+json"
+  }
+}

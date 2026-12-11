@@ -10,6 +10,15 @@ class OwnedVid:
         ...
 
     @staticmethod
+    def new_did_peer_with_key_types(
+        url: str, signature_key: str, encryption_key: str
+    ) -> OwnedVid:
+        """Create a `did:peer` with explicit key types: `signature_key` is
+        "Ed25519" or "MlDsa65", `encryption_key` is "X25519" or "MlKem768X25519"
+        """
+        ...
+
+    @staticmethod
     def new_did_webvh(did_name: str, transport: str) -> tuple[OwnedVid, str]:
         """Create a `did:webvh` for a name and a transport URL"""
         ...

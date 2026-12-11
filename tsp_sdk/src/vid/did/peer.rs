@@ -82,20 +82,33 @@ fn decode_base58btc(value: &str) -> Result<Vec<u8>, VidError> {
         .map_err(|_| VidError::ResolveVid("invalid base58btc value in did:peer"))
 }
 
+/// The multicodec prefix of a signing key, as an unsigned varint.
+///
+/// The classical codes are the multicodec table's (`ed25519-pub`, `x25519-pub`), which the
+/// W3C Controlled Identifiers specification also fixes. The post-quantum prefixes are from
+/// the table's private use area, `0x300000`-`0x3FFFFF`, and are kept there on purpose. The
+/// table has a draft entry `mldsa-65-pub` (`0x1211`, added 2026-01-08) and none for the
+/// MLKEM768-X25519 hybrid; a draft entry may be reassigned, no specification with standing
+/// names either key in a Multikey, and a did:peer:4 identifier is a digest over a document
+/// that carries the prefix, so every change here changes the published TSP test vectors and
+/// so the specification. The project will change these once, when a body with standing
+/// fixes the encoding, not before. The reasoning is in the PQ VID handoff note, section 12.
 fn signature_key_multicodec(key_type: VidSignatureKeyType) -> &'static [u8] {
     match key_type {
-        // ed25519-pub
+        // ed25519-pub, 0xed
         VidSignatureKeyType::Ed25519 => &[0xed, 0x01],
-        // private use area (0x300001), as an unsigned varint
+        // private use area, 0x300001; see above
         VidSignatureKeyType::MlDsa65 => &[0x81, 0x80, 0xc0, 0x01],
     }
 }
 
+/// The multicodec prefix of an encryption key, as an unsigned varint; see
+/// [`signature_key_multicodec`] for why the post-quantum prefix is a private use value.
 fn encryption_key_multicodec(key_type: VidEncryptionKeyType) -> &'static [u8] {
     match key_type {
-        // x25519-pub
+        // x25519-pub, 0xec
         VidEncryptionKeyType::X25519 => &[0xec, 0x01],
-        // private use area (0x300000), as an unsigned varint
+        // private use area, 0x300000
         VidEncryptionKeyType::MlKem768X25519 => &[0x80, 0x80, 0xc0, 0x01],
     }
 }
@@ -355,7 +368,6 @@ pub fn verify_did_peer(parts: &[&str]) -> Result<Vid, VidError> {
 mod test {
     use super::*;
 
-    #[cfg(not(feature = "pq"))]
     use crate::definitions::VerifiedVid;
     use wasm_bindgen_test::wasm_bindgen_test;
 
@@ -379,7 +391,6 @@ mod test {
         assert_eq!(value["verificationMethod"][0]["id"], "#6LSqPZfn");
     }
 
-    #[cfg(not(feature = "pq"))]
     fn test_vid() -> Vid {
         let (_sigkey, public_sigkey) = crate::crypto::gen_sign_keypair();
         let (_enckey, public_enckey) = crate::crypto::gen_encrypt_keypair();
@@ -397,7 +408,6 @@ mod test {
         vid
     }
 
-    #[cfg(not(feature = "pq"))]
     #[test]
     #[wasm_bindgen_test]
     fn long_form_resolves_to_the_short_form() {
@@ -416,7 +426,43 @@ mod test {
         assert_eq!(vid.endpoint(), resolved.endpoint());
     }
 
-    #[cfg(not(feature = "pq"))]
+    /// A did:peer with post-quantum keys is derived and resolved like any other: the
+    /// mldsa-65-pub multicodec prefix and the hybrid KEM's prefix come back as the key types
+    /// they name.
+    #[test]
+    #[wasm_bindgen_test]
+    fn post_quantum_keys_round_trip_through_the_long_form() {
+        let owned = crate::OwnedVid::new_did_peer_with_key_types(
+            Url::parse("tcp://127.0.0.1:1337").unwrap(),
+            VidSignatureKeyType::MlDsa65,
+            VidEncryptionKeyType::MlKem768X25519,
+        );
+        let vid = owned.vid();
+        let long_form = encode_did_peer_long_form(vid);
+
+        let parts = long_form.split(':').collect::<Vec<&str>>();
+        let resolved = verify_did_peer(&parts).unwrap();
+
+        assert_eq!(resolved.identifier(), vid.identifier());
+        assert_eq!(resolved.signature_key_type(), VidSignatureKeyType::MlDsa65);
+        assert_eq!(
+            resolved.encryption_key_type(),
+            VidEncryptionKeyType::MlKem768X25519
+        );
+        assert_eq!(resolved.verifying_key(), vid.verifying_key());
+        assert_eq!(resolved.encryption_key(), vid.encryption_key());
+        assert_eq!(
+            resolved.verifying_key().len(),
+            1952,
+            "an ML-DSA-65 public key"
+        );
+        assert_eq!(
+            resolved.encryption_key().len(),
+            1216,
+            "an MLKEM768-X25519 public key"
+        );
+    }
+
     #[test]
     #[wasm_bindgen_test]
     fn short_form_alone_does_not_resolve() {
@@ -426,7 +472,6 @@ mod test {
         assert!(verify_did_peer(&parts).is_err());
     }
 
-    #[cfg(not(feature = "pq"))]
     #[test]
     #[wasm_bindgen_test]
     fn a_tampered_document_is_rejected() {
@@ -449,7 +494,6 @@ mod test {
         assert!(verify_did_peer(&parts).is_err());
     }
 
-    #[cfg(not(feature = "pq"))]
     #[test]
     #[wasm_bindgen_test]
     fn numalgo_2_is_not_accepted() {

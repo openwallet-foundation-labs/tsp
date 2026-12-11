@@ -14,7 +14,6 @@ bench = ["tsp_sdk/bench-network-timings"]
 nacl = ["tsp_sdk/nacl"]
 essr = ["tsp_sdk/essr"]
 use_local_certificate = ["tsp_sdk/use_local_certificate"]
-pq = ["tsp_sdk/pq"]
 
 [[bin]]
 name = "create-did-web"
@@ -57,7 +56,6 @@ tower-http = { workspace = true }
 urlencoding = "2.1"
 uuid = "1.17.0"
 rpassword = "7"
-humantime = "2.1.0"
 byte-unit = "5.1.6"
 
 [dev-dependencies]

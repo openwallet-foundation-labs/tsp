@@ -4859,7 +4859,112 @@ mod test {
         );
     }
 
-    #[cfg(not(feature = "pq"))]
+    /// Every key type is always compiled in and chosen per VID, so a store needs no
+    /// configuration to talk to a post-quantum peer, or to be one. Each direction picks the
+    /// KEM from the receiver's encryption key and the signature from the sender's signing
+    /// key, so a mixed pair exercises both suites in one exchange.
+    #[test]
+    #[wasm_bindgen_test]
+    fn post_quantum_vids_need_no_build_flag() {
+        use crate::{
+            OwnedVid,
+            cesr::{CryptoType, SignatureType},
+        };
+
+        fn relate(a_store: &SecureStore, a: &OwnedVid, b_store: &SecureStore, b: &OwnedVid) {
+            a_store.add_verified_vid(b.clone(), None).unwrap();
+            b_store.add_verified_vid(a.clone(), None).unwrap();
+            let (_, mut sealed) = a_store
+                .make_relationship_request(a.identifier(), b.identifier(), None)
+                .unwrap();
+            let ReceivedTspMessage::RequestRelationship { thread_id, .. } =
+                b_store.open_message(&mut sealed).unwrap()
+            else {
+                panic!("not a relationship request");
+            };
+            let (_, mut sealed) = b_store
+                .make_relationship_accept(b.identifier(), a.identifier(), thread_id, None)
+                .unwrap();
+            assert!(matches!(
+                a_store.open_message(&mut sealed).unwrap(),
+                ReceivedTspMessage::AcceptRelationship { .. }
+            ));
+        }
+
+        fn exchange(
+            from_store: &SecureStore,
+            from: &OwnedVid,
+            to_store: &SecureStore,
+            to: &OwnedVid,
+            text: &[u8],
+        ) -> crate::definitions::MessageType {
+            let (_, mut sealed) = from_store
+                .seal_message(from.identifier(), to.identifier(), text)
+                .unwrap();
+            let ReceivedTspMessage::GenericMessage {
+                message,
+                message_type,
+                ..
+            } = to_store.open_message(&mut sealed).unwrap()
+            else {
+                panic!("not a generic message");
+            };
+            assert_eq!(message, text);
+            message_type
+        }
+
+        let pq_store = create_test_store();
+        let other_pq_store = create_test_store();
+        let classical_store = create_test_store();
+
+        let pq = create_test_vid_pq();
+        let other_pq = create_test_vid_pq();
+        let classical = create_test_vid();
+
+        pq_store.add_private_vid(pq.clone(), None).unwrap();
+        other_pq_store
+            .add_private_vid(other_pq.clone(), None)
+            .unwrap();
+        classical_store
+            .add_private_vid(classical.clone(), None)
+            .unwrap();
+
+        // the handshakes sign and encrypt the same way the messages do
+        relate(&pq_store, &pq, &other_pq_store, &other_pq);
+        relate(&pq_store, &pq, &classical_store, &classical);
+
+        // post-quantum to post-quantum
+        let t = exchange(
+            &pq_store,
+            &pq,
+            &other_pq_store,
+            &other_pq,
+            b"lattice to lattice",
+        );
+        assert_eq!(t.crypto_type, CryptoType::HpkeBase);
+        assert_eq!(t.signature_type, SignatureType::MlDsa65);
+
+        // post-quantum sender, classical receiver: ML-DSA-65 over an X25519 HPKE
+        let t = exchange(
+            &pq_store,
+            &pq,
+            &classical_store,
+            &classical,
+            b"to the classical side",
+        );
+        assert_eq!(t.signature_type, SignatureType::MlDsa65);
+
+        // classical sender, post-quantum receiver: Ed25519 over the hybrid KEM
+        let t = exchange(
+            &classical_store,
+            &classical,
+            &pq_store,
+            &pq,
+            b"to the lattice side",
+        );
+        assert_eq!(t.signature_type, SignatureType::Ed25519);
+    }
+
     #[test]
     #[wasm_bindgen_test]
     fn test_nested_automatic_setup() {

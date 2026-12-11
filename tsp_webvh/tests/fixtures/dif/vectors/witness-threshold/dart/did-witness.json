@@ -1,0 +1,15 @@
+[
+  {
+    "versionId": "1-QmeXtNZjmWys1kCyxnFi1Ge5K9nQbdPoaqi1rFJnpU2zcE",
+    "proof": [
+      {
+        "type": "DataIntegrityProof",
+        "cryptosuite": "eddsa-jcs-2022",
+        "verificationMethod": "did:key:z6Mkrv5Cm2XCLumMPTqooLTCw6YDf421d7VdTziwrZ8vNf4L#z6Mkrv5Cm2XCLumMPTqooLTCw6YDf421d7VdTziwrZ8vNf4L",
+        "created": "2026-11-04T20:48:38Z",
+        "proofPurpose": "assertionMethod",
+        "proofValue": "z5w176a2pKWM9FsDuVjS7obvEqsaopB8vgSRC2QoZrBzUigKEPRJmti4rWNAJjUPrEPwsFiArzDkY7UPsXcCe8TV7"
+      }
+    ]
+  }
+]

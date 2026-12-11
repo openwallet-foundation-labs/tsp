@@ -33,7 +33,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           push: true
-#          build-args: "FEATURE_FLAGS=pq"
+#          build-args: "FEATURE_FLAGS="
           tags: |
             ghcr.io/openwallet-foundation-labs/tsp/demo-intermediary:${{ env.tag }}
             ghcr.io/openwallet-foundation-labs/tsp/demo-intermediary:latest
@@ -44,7 +44,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           push: true
-#          build-args: "FEATURE_FLAGS=pq"
+#          build-args: "FEATURE_FLAGS="
           tags: |
             ghcr.io/openwallet-foundation-labs/tsp/demo-server:${{ env.tag }}
             ghcr.io/openwallet-foundation-labs/tsp/demo-server:latest
@@ -55,7 +55,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           push: true
-#          build-args: "FEATURE_FLAGS=pq"
+#          build-args: "FEATURE_FLAGS="
           tags: |
             ghcr.io/openwallet-foundation-labs/tsp/did-server:${{ env.tag }}
             ghcr.io/openwallet-foundation-labs/tsp/did-server:latest

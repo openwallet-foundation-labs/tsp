@@ -106,17 +106,35 @@ pub fn ed25519_multikey(public: &[u8]) -> String {
     format!("z{}", bs58::encode(bytes).into_string())
 }
 
-/// The multikey of a public key whose type has a multicodec: `ed 01` for Ed25519, `ec 01`
-/// for X25519. `None` for the post-quantum types.
+/// The multicodec prefix of a key type as an unsigned varint, where the multicodec table
+/// has one: `ed 01` for Ed25519, `ec 01` for X25519, `91 24` (`mldsa-65-pub`, 0x1211) for
+/// ML-DSA-65. The ML-DSA-65 prefix is what a did:webvh log's resolver decodes an update key
+/// by, so it follows the table and the resolver, not the private-use value did:peer keeps
+/// for its own documents. The hybrid KEM has no code.
+fn multicodec_prefix(key_type: KeyType) -> Option<&'static [u8]> {
+    match key_type {
+        KeyType::Ed25519 => Some(&[0xed, 0x01]),
+        KeyType::X25519 => Some(&[0xec, 0x01]),
+        KeyType::MlDsa65 => Some(&[0x91, 0x24]),
+        KeyType::MlKem768X25519 => None,
+    }
+}
+
+/// The multikey of a public key whose type has a multicodec: `z` + base58btc(prefix ‖ key).
+/// `None` for the hybrid KEM, which has none.
 pub fn multikey(key_type: KeyType, public: &[u8]) -> Option<String> {
-    let prefix: &[u8] = match key_type {
-        KeyType::Ed25519 => &[0xed, 0x01],
-        KeyType::X25519 => &[0xec, 0x01],
-        KeyType::MlDsa65 | KeyType::MlKem768X25519 => return None,
-    };
-    let mut bytes = prefix.to_vec();
+    let mut bytes = multicodec_prefix(key_type)?.to_vec();
     bytes.extend_from_slice(public);
     Some(format!("z{}", bs58::encode(bytes).into_string()))
+}
+
+/// The key type a multikey names, read from its multicodec prefix; `None` for a multikey
+/// that is not base58btc or whose prefix the SDK does not know.
+pub fn multikey_key_type(multikey: &str) -> Option<KeyType> {
+    let bytes = bs58::decode(multikey.strip_prefix('z')?).into_vec().ok()?;
+    [KeyType::Ed25519, KeyType::X25519, KeyType::MlDsa65]
+        .into_iter()
+        .find(|t| multicodec_prefix(*t).is_some_and(|p| bytes.starts_with(p)))
 }
 
 /// `base58btc(multihash(sha256(bytes)))`.
@@ -131,8 +149,8 @@ fn multihash_b58(bytes: &[u8]) -> String {
 }
 
 /// The name of a key in any secure area: the base58btc SHA-256 multihash of its multikey
-/// where its type has a multicodec, of its public bytes otherwise. For an Ed25519 key this
-/// is the string did:webvh publishes for it in `nextKeyHashes`. The name says nothing of
+/// where its type has a multicodec, of its public bytes otherwise. For an Ed25519 or an
+/// ML-DSA-65 key this is the string did:webvh publishes for it in `nextKeyHashes`. The name says nothing of
 /// the key: a public key that is meant to stay unpublished is not revealed by it.
 pub fn key_name(key_type: KeyType, public: &[u8]) -> String {
     match multikey(key_type, public) {
@@ -166,8 +184,15 @@ pub trait SecureArea: Send + Sync {
 
     fn key_type(&self, name: &str) -> Result<KeyType, SecureAreaError>;
 
-    /// A signature over `data` by the key: 64 bytes for Ed25519, an ML-DSA-65 signature
-    /// otherwise.
+    /// A signature over `data` by the key: 64 bytes for Ed25519, 3309 bytes for ML-DSA-65.
+    ///
+    /// ML-DSA-65 is used as RFC 9964 section 5 fixes it for JOSE and COSE: pure ML-DSA
+    /// (FIPS 204 algorithm 2), never the pre-hash variant, with an empty context string. The
+    /// software area signs with the deterministic variant (FIPS 204 section 3.4); an
+    /// implementation that hedges with fresh randomness produces signatures the same
+    /// verifier accepts, so the choice is invisible on the wire. The TSP specification is
+    /// silent on these parameters; this is what the SDK does and what its test vectors
+    /// record.
     fn sign(&self, name: &str, data: &[u8]) -> Result<Vec<u8>, SecureAreaError>;
 
     /// The raw X25519 shared secret between the key and `other_public`.
@@ -541,6 +566,7 @@ impl SecureArea for SoftwareSecureArea {
             KeyType::MlDsa65 => {
                 let key = mldsa65_signing_key(&k.material)
                     .ok_or_else(|| SecureAreaError::Malformed(name.into()))?;
+                // the crate's `Signer` is pure ML-DSA, deterministic, empty context
                 Ok(ml_dsa::Signer::sign(&key, data).encode().to_vec())
             }
             _ => Err(SecureAreaError::WrongKeyType(name.into())),
@@ -677,6 +703,26 @@ fn generate(key_type: KeyType) -> (Secret, Vec<u8>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_multikey_names_its_key_type() {
+        for (key_type, len) in [
+            (KeyType::Ed25519, 32),
+            (KeyType::X25519, 32),
+            (KeyType::MlDsa65, 1952),
+        ] {
+            let mk = multikey(key_type, &vec![9u8; len]).unwrap();
+            assert!(mk.starts_with('z'));
+            assert_eq!(multikey_key_type(&mk), Some(key_type), "{key_type:?}");
+        }
+        assert_eq!(multikey(KeyType::MlKem768X25519, &[0u8; 1216]), None);
+        assert_eq!(
+            multikey_key_type("z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"),
+            Some(KeyType::Ed25519)
+        );
+        assert_eq!(multikey_key_type("u-not-base58"), None);
+        assert_eq!(multikey_key_type("zzzz"), None);
+    }
 
     #[test]
     fn a_key_signs_and_agrees_but_never_comes_out() {
