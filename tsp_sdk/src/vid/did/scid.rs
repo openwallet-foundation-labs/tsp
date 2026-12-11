@@ -175,7 +175,8 @@ pub async fn resolve(
 
     match resolved.source_method {
         ScidSourceMethod::Webvh => {
-            let (source_vid, source_metadata) = webvh::resolve(&resolved.source_did).await?;
+            let (source_vid, source_metadata) =
+                webvh::resolve_with(&resolved.source_did, options.host_policy).await?;
 
             if source_vid.identifier() != resolved.source_did {
                 return Err(VidError::SourceDidMismatch(resolved.source_did));
@@ -294,6 +295,24 @@ pub async fn update_to(
     metadata: ScidVidMetadata,
     successor: Option<crate::definitions::VidSignatureKeyType>,
 ) -> Result<ScidUpdateResult, VidError> {
+    update_to_with(
+        area,
+        private_vid,
+        metadata,
+        successor,
+        crate::vid::HostPolicy::default(),
+    )
+    .await
+}
+
+/// [`update_to`] fetching the source's served log under `policy`.
+pub async fn update_to_with(
+    area: &dyn crate::SecureArea,
+    private_vid: &OwnedVid,
+    metadata: ScidVidMetadata,
+    successor: Option<crate::definitions::VidSignatureKeyType>,
+    policy: crate::vid::HostPolicy,
+) -> Result<ScidUpdateResult, VidError> {
     let private_state = metadata
         .private_state
         .clone()
@@ -306,11 +325,12 @@ pub async fn update_to(
                 private_state.source_did.clone(),
                 private_vid.endpoint().clone(),
             );
-            let update_result = webvh::update_to(
+            let update_result = webvh::update_to_with(
                 area,
                 crate::vid::vid_to_did_document(source_private_vid.vid()),
                 &update_kid,
                 successor,
+                policy,
             )
             .await?;
 

@@ -51,7 +51,13 @@ pub use resolve::{
 #[derive(Clone, Debug, Default)]
 pub struct VerifyVidOptions {
     pub resolution_context: Option<ResolutionContext>,
+    /// Which hosts a did:webvh's files and watcher copies are fetched from; public ones
+    /// and `localhost` unless a deployment says otherwise.
+    #[cfg_attr(feature = "serialize", serde(default))]
+    pub host_policy: HostPolicy,
 }
+
+pub use crate::http_client::HostPolicy;
 
 #[cfg_attr(
     feature = "serialize",

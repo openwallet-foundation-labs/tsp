@@ -136,6 +136,11 @@ struct Cli {
     verbose: bool,
     #[arg(short, long, help = "Always answer yes to any prompts")]
     yes: bool,
+    #[arg(
+        long,
+        help = "Fetch did:webvh logs and watcher copies from private and local hosts too (a deployment on a private network); by default only public hosts and localhost"
+    )]
+    allow_private_hosts: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -755,6 +760,11 @@ async fn run() -> Result<(), Error> {
 
     let server: String = args.server;
     let did_server = args.did_server;
+    let host_policy = if args.allow_private_hosts {
+        tsp_sdk::vid::HostPolicy::AllowPrivate
+    } else {
+        tsp_sdk::vid::HostPolicy::PublicOnly
+    };
 
     let client = reqwest::ClientBuilder::new()
         .user_agent(format!("TSP CLI / {}", env!("CARGO_PKG_VERSION")));
@@ -809,6 +819,7 @@ async fn run() -> Result<(), Error> {
             let context = build_scid_resolution_context(&vid, source_method, src, peer_src)?;
             let options = VerifyVidOptions {
                 resolution_context: context.clone().map(ResolutionContext::Scid),
+                host_policy,
             };
             vid_wallet.set_watcher(watcher)?;
 
@@ -1015,6 +1026,7 @@ async fn run() -> Result<(), Error> {
                     let (_, verified_metadata) = verify_vid_with_options(
                         result.private_vid.identifier(),
                         VerifyVidOptions {
+                            host_policy,
                             resolution_context: Some(
                                 vid_wallet
                                     .get_resolution_context(result.private_vid.identifier())?
@@ -1065,11 +1077,12 @@ async fn run() -> Result<(), Error> {
             if let Some(metadata) = exported.metadata.clone()
                 && let Ok(scid_metadata) = serde_json::from_value::<ScidVidMetadata>(metadata)
             {
-                let update_result = tsp_sdk::vid::did::scid::update_to(
+                let update_result = tsp_sdk::vid::did::scid::update_to_with(
                     vid_wallet.secure_area().as_ref(),
                     &private_vid,
                     scid_metadata,
                     update_key,
+                    host_policy,
                 )
                 .await
                 .map_err(map_scid_update_error)?;
@@ -1096,6 +1109,7 @@ async fn run() -> Result<(), Error> {
                     update_result.private_vid.identifier(),
                     VerifyVidOptions {
                         resolution_context: Some(context),
+                        host_policy,
                     },
                 )
                 .await
@@ -1107,7 +1121,7 @@ async fn run() -> Result<(), Error> {
                 info!("VID updated with presented/source scid flow");
             } else {
                 let (resolved_vid, metadata) =
-                    tsp_sdk::vid::did::webvh::resolve(&vid_alias).await?;
+                    tsp_sdk::vid::did::webvh::resolve_with(&vid_alias, host_policy).await?;
                 let new_vid =
                     OwnedVid::bind(resolved_vid.identifier(), resolved_vid.endpoint().clone());
                 let metadata: WebvhMetadata = serde_json::from_value(metadata)
@@ -1152,11 +1166,12 @@ async fn run() -> Result<(), Error> {
                         name
                     };
 
-                let update_result = tsp_sdk::vid::did::webvh::update_to(
+                let update_result = tsp_sdk::vid::did::webvh::update_to_with(
                     vid_wallet.secure_area().as_ref(),
                     vid_to_did_document(new_vid.vid()),
                     &update_kid,
                     update_key,
+                    host_policy,
                 )
                 .await?;
 

@@ -10,7 +10,7 @@ use crate::{
     OwnedVid, SecureArea, Vid,
     definitions::{VidEncryptionKeyType, VidSignatureKeyType},
     vid::{
-        VidError,
+        HostPolicy, VidError,
         did::web::{DidDocument, resolve_document},
         vid_to_did_document,
     },
@@ -207,20 +207,20 @@ fn signer_for<'a>(
 /// host must be one the SDK fetches from, the client follows no redirect and consults no
 /// proxy, and the body must declare a length under [`MAX_FETCHED_BODY`]: a server that will
 /// not say how much it sends, or says too much, is not read.
-pub(crate) async fn fetch_text(url: &Url) -> Result<Option<String>, VidError> {
+pub(crate) async fn fetch_text(url: &Url, policy: HostPolicy) -> Result<Option<String>, VidError> {
     let host = url
         .host_str()
         .ok_or_else(|| VidError::WebVHError(format!("{url} has no host")))?;
-    crate::http_client::fetchable_host(host)
+    crate::http_client::fetchable_host(host, policy)
         .map_err(|why| VidError::WebVHError(format!("{url}: {why}")))?;
-    if url.scheme() != "https"
-        && !(url.scheme() == "http" && crate::http_client::guard::is_local_name(host))
-    {
+    let plain_http_allowed = policy == HostPolicy::AllowPrivate
+        || crate::http_client::guard::is_local_name(&host.to_ascii_lowercase());
+    if url.scheme() != "https" && !(url.scheme() == "http" && plain_http_allowed) {
         return Err(VidError::WebVHError(format!(
             "{url}: only https, or http to localhost for development"
         )));
     }
-    let client = crate::http_client::guarded_client()
+    let client = crate::http_client::guarded_client(policy)
         .map_err(|e| VidError::WebVHError(format!("{}: {}", e.context, e.source)))?;
     let response = client
         .get(url.clone())
@@ -270,12 +270,12 @@ pub use crate::http_client::MAX_FETCHED_BODY;
 /// `did-witness.json`, fetched from the DID's own URL. The SDK fetches them itself and hands
 /// them to the crate's verifier, so one fetch serves verification, the served versions the
 /// key-state check compares against, and the watcher comparison (flow 5).
-async fn fetch_served(id: &str) -> Result<(String, Option<String>), VidError> {
+async fn fetch_served(id: &str, policy: HostPolicy) -> Result<(String, Option<String>), VidError> {
     let urls = tsp_webvh::url::served_urls(id)?;
-    let log = fetch_text(&urls.log)
+    let log = fetch_text(&urls.log, policy)
         .await?
         .ok_or(VidError::ResolveVid("Not found"))?;
-    let witness = fetch_text(&urls.witness).await?;
+    let witness = fetch_text(&urls.witness, policy).await?;
     Ok((log, witness))
 }
 
@@ -311,15 +311,32 @@ pub(crate) async fn resolve_copy(
 }
 
 pub async fn resolve(id: &str) -> Result<(Vid, serde_json::Value), VidError> {
-    let (log, witness) = fetch_served(id).await?;
+    resolve_with(id, HostPolicy::default()).await
+}
+
+/// [`resolve`] fetching under `policy`.
+pub async fn resolve_with(
+    id: &str,
+    policy: HostPolicy,
+) -> Result<(Vid, serde_json::Value), VidError> {
+    let (log, witness) = fetch_served(id, policy).await?;
     resolve_copy(id, &log, witness.as_deref()).await
 }
 
 /// The log as a watcher holds it, `GET /log?scid=`, as its `versionId`s; `None` if the
 /// watcher holds no copy.
 pub async fn watcher_versions(watcher: &str, scid: &str) -> Result<Option<Vec<String>>, VidError> {
+    watcher_versions_with(watcher, scid, HostPolicy::default()).await
+}
+
+/// [`watcher_versions`] fetching under `policy`.
+pub async fn watcher_versions_with(
+    watcher: &str,
+    scid: &str,
+    policy: HostPolicy,
+) -> Result<Option<Vec<String>>, VidError> {
     let url = watcher_url(watcher, &format!("log?scid={scid}"))?;
-    Ok(fetch_text(&url).await?.map(|log| versions_of(&log)))
+    Ok(fetch_text(&url, policy).await?.map(|log| versions_of(&log)))
 }
 
 /// A watcher's URL for `path`; the watcher is a URL the log names, so it is checked like a
@@ -369,11 +386,25 @@ pub async fn resolve_from_watcher(
     id: &str,
     watcher: &str,
 ) -> Result<(Vid, serde_json::Value), VidError> {
+    resolve_from_watcher_with(id, watcher, HostPolicy::default()).await
+}
+
+/// [`resolve_from_watcher`] fetching under `policy`.
+pub async fn resolve_from_watcher_with(
+    id: &str,
+    watcher: &str,
+    policy: HostPolicy,
+) -> Result<(Vid, serde_json::Value), VidError> {
     let scid = tsp_webvh::url::scid(id)?;
-    let Some(log) = fetch_text(&watcher_url(watcher, &format!("log?scid={scid}"))?).await? else {
+    let Some(log) = fetch_text(&watcher_url(watcher, &format!("log?scid={scid}"))?, policy).await?
+    else {
         return Err(VidError::ResolveVid("the watcher holds no copy of the log"));
     };
-    let witness = fetch_text(&watcher_url(watcher, &format!("witness?scid={scid}"))?).await?;
+    let witness = fetch_text(
+        &watcher_url(watcher, &format!("witness?scid={scid}"))?,
+        policy,
+    )
+    .await?;
 
     resolve_copy(id, &log, witness.as_deref()).await
 }
@@ -516,6 +547,24 @@ pub async fn update_to(
     update_kid: &str,
     successor: Option<VidSignatureKeyType>,
 ) -> Result<UpdateResult, VidError> {
+    update_to_with(
+        area,
+        updated_document,
+        update_kid,
+        successor,
+        HostPolicy::default(),
+    )
+    .await
+}
+
+/// [`update_to`] fetching the served log under `policy`.
+pub async fn update_to_with(
+    area: &dyn SecureArea,
+    updated_document: Value,
+    update_kid: &str,
+    successor: Option<VidSignatureKeyType>,
+    host_policy: HostPolicy,
+) -> Result<UpdateResult, VidError> {
     let did_id =
         updated_document
             .get("id")
@@ -524,7 +573,7 @@ pub async fn update_to(
                 "Couldn't get DID ID from updated DID Document".to_string(),
             ))?;
 
-    let (log, witness) = fetch_served(did_id).await?;
+    let (log, witness) = fetch_served(did_id, host_policy).await?;
     let previous = verifier()
         .verify(did_id, &log, witness.as_deref(), &policy())
         .await?
@@ -1134,7 +1183,7 @@ mod tests {
             "HTTP/1.1 302 Found\r\nLocation: http://169.254.169.254/latest/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         );
         assert!(matches!(
-            fetch_text(&redirect).await,
+            fetch_text(&redirect, HostPolicy::PublicOnly).await,
             Err(VidError::WebVHError(m)) if m.contains("302")
         ));
 
@@ -1142,7 +1191,7 @@ mod tests {
             "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{}\r\n0\r\n\r\n",
         );
         assert!(matches!(
-            fetch_text(&no_length).await,
+            fetch_text(&no_length, HostPolicy::PublicOnly).await,
             Err(VidError::WebVHError(m)) if m.contains("does not say its length")
         ));
 
@@ -1150,18 +1199,24 @@ mod tests {
             "HTTP/1.1 200 OK\r\nContent-Length: 99999999\r\nConnection: close\r\n\r\n",
         );
         assert!(matches!(
-            fetch_text(&too_big).await,
+            fetch_text(&too_big, HostPolicy::PublicOnly).await,
             Err(VidError::WebVHError(m)) if m.contains("more than")
         ));
 
         let fine =
             one_shot_server("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
-        assert_eq!(fetch_text(&fine).await.unwrap(), Some("{}".to_string()));
+        assert_eq!(
+            fetch_text(&fine, HostPolicy::PublicOnly).await.unwrap(),
+            Some("{}".to_string())
+        );
 
         let missing = one_shot_server(
             "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         );
-        assert_eq!(fetch_text(&missing).await.unwrap(), None);
+        assert_eq!(
+            fetch_text(&missing, HostPolicy::PublicOnly).await.unwrap(),
+            None
+        );
 
         // hosts the SDK does not fetch from, refused before any request
         for url in [
@@ -1173,11 +1228,31 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    fetch_text(&Url::parse(url).unwrap()).await,
+                    fetch_text(&Url::parse(url).unwrap(), HostPolicy::PublicOnly).await,
                     Err(VidError::WebVHError(_))
                 ),
                 "{url}"
             );
         }
+
+        // a deployment that allows private hosts fetches from an address, over http
+        let private =
+            one_shot_server("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+        let by_address = Url::parse(&format!(
+            "http://127.0.0.1:{}/did.jsonl",
+            private.port().unwrap()
+        ))
+        .unwrap();
+        assert!(
+            fetch_text(&by_address, HostPolicy::PublicOnly)
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            fetch_text(&by_address, HostPolicy::AllowPrivate)
+                .await
+                .unwrap(),
+            Some("{}".to_string())
+        );
     }
 }

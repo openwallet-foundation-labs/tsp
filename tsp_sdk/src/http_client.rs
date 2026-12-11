@@ -37,17 +37,45 @@ pub(crate) fn reqwest_client() -> Result<&'static reqwest::Client, ReqwestClient
     })
 }
 
+/// Which hosts the SDK fetches a DID's files, or a watcher's copies, from.
+///
+/// The default reaches the public Internet and `localhost` only. A deployment whose
+/// did:webvh hosts live on a private network chooses `AllowPrivate` and takes on what the
+/// default guards against: a DID or a watcher URL naming an address inside that network
+/// is then fetched. Nothing else changes: redirects are still not followed, proxies not
+/// consulted, bodies still capped, the log still verified.
+#[cfg_attr(
+    feature = "serialize",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "camelCase")
+)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HostPolicy {
+    /// Public names resolving to public addresses, and `localhost` for development.
+    #[default]
+    PublicOnly,
+    /// Also private and local names and addresses, over https or over http.
+    AllowPrivate,
+}
+
 /// Fetching from a host a DID names, which is nobody the SDK trusts: the client follows no
 /// redirect (a 302 to a cloud metadata address or to localhost is the oldest way to turn a
 /// resolver into a proxy), consults no system proxy (a proxy resolves the name outside these
-/// checks), gives up after thirty seconds, and on native targets refuses a name any of
-/// whose addresses is not public, connecting only to the addresses it checked. The browser
-/// offers none of those controls; there the page's fetch policy governs.
+/// checks), gives up after thirty seconds, and on native targets, under the default policy,
+/// refuses a name any of whose addresses is not public, connecting only to the addresses it
+/// checked. The browser offers none of those controls; there the page's fetch policy governs.
 #[cfg(feature = "resolve")]
-pub(crate) fn guarded_client() -> Result<&'static reqwest::Client, ReqwestClientError> {
-    static CLIENT: OnceCell<reqwest::Client> = OnceCell::new();
+pub(crate) fn guarded_client(
+    policy: HostPolicy,
+) -> Result<&'static reqwest::Client, ReqwestClientError> {
+    static PUBLIC: OnceCell<reqwest::Client> = OnceCell::new();
+    static PRIVATE: OnceCell<reqwest::Client> = OnceCell::new();
+    let cell = match policy {
+        HostPolicy::PublicOnly => &PUBLIC,
+        HostPolicy::AllowPrivate => &PRIVATE,
+    };
 
-    CLIENT.get_or_try_init(|| {
+    cell.get_or_try_init(|| {
         let client = reqwest::Client::builder();
 
         #[cfg(not(target_arch = "wasm32"))]
@@ -56,7 +84,9 @@ pub(crate) fn guarded_client() -> Result<&'static reqwest::Client, ReqwestClient
             .no_proxy()
             .timeout(std::time::Duration::from_secs(30))
             .connect_timeout(std::time::Duration::from_secs(10))
-            .dns_resolver(std::sync::Arc::new(guard::GuardedResolver));
+            .dns_resolver(std::sync::Arc::new(guard::GuardedResolver {
+                allow_private: policy == HostPolicy::AllowPrivate,
+            }));
 
         #[cfg(feature = "use_local_certificate")]
         let client = {
@@ -81,13 +111,14 @@ pub(crate) fn guarded_client() -> Result<&'static reqwest::Client, ReqwestClient
 #[cfg(feature = "resolve")]
 pub const MAX_FETCHED_BODY: u64 = 5 * 1024 * 1024;
 
-/// Whether `host`, a name a DID or a watcher URL gives, is one the SDK fetches from: a public
-/// name, or `localhost` and names under it for development. Refused: single-label names,
-/// `*.local`, `*.internal`, `home.arpa`, and anything that is an IP literal.
+/// Whether `host`, a name a DID or a watcher URL gives, is one the SDK fetches from under
+/// `policy`. By default: a public name, or `localhost` and names under it for development;
+/// refused are single-label names, `*.local`, `*.internal`, `home.arpa`, and anything that
+/// is an IP literal. `AllowPrivate` accepts them all.
 #[cfg(feature = "resolve")]
-pub(crate) fn fetchable_host(host: &str) -> Result<(), String> {
+pub(crate) fn fetchable_host(host: &str, policy: HostPolicy) -> Result<(), String> {
     let host = host.trim_end_matches('.').to_ascii_lowercase();
-    if guard::is_local_name(&host) {
+    if guard::is_local_name(&host) || policy == HostPolicy::AllowPrivate {
         return Ok(());
     }
     if host.parse::<std::net::IpAddr>().is_ok()
@@ -180,18 +211,24 @@ pub(crate) mod guard {
 
     /// A resolver that refuses a name any of whose addresses is not public, so the client
     /// connects only to addresses that were checked; `localhost` resolves to loopback alone.
+    /// With `allow_private` every address is accepted and the resolver only looks up.
     #[cfg(not(target_arch = "wasm32"))]
-    pub struct GuardedResolver;
+    pub struct GuardedResolver {
+        pub allow_private: bool,
+    }
 
     #[cfg(not(target_arch = "wasm32"))]
     impl reqwest::dns::Resolve for GuardedResolver {
         fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+            let allow_private = self.allow_private;
             Box::pin(async move {
                 let host = name.as_str().trim_end_matches('.').to_ascii_lowercase();
                 let addrs: Vec<std::net::SocketAddr> = lookup(&host).await?;
                 let local = is_local_name(&host);
                 let ok = addrs.iter().all(|a| {
-                    if local {
+                    if allow_private {
+                        true
+                    } else if local {
                         a.ip().is_loopback()
                     } else {
                         is_public(a.ip())
@@ -231,6 +268,7 @@ pub(crate) mod guard {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use crate::http_client::HostPolicy;
 
         #[test]
         fn public_and_non_public_addresses() {
@@ -274,7 +312,10 @@ pub(crate) mod guard {
                 "a.localhost",
                 "xn--bcher-kva.example",
             ] {
-                assert!(crate::http_client::fetchable_host(ok).is_ok(), "{ok}");
+                assert!(
+                    crate::http_client::fetchable_host(ok, HostPolicy::PublicOnly).is_ok(),
+                    "{ok}"
+                );
             }
             for bad in [
                 "intranet",
@@ -287,7 +328,14 @@ pub(crate) mod guard {
                 "[::1]",
                 "10.0.0.1",
             ] {
-                assert!(crate::http_client::fetchable_host(bad).is_err(), "{bad}");
+                assert!(
+                    crate::http_client::fetchable_host(bad, HostPolicy::PublicOnly).is_err(),
+                    "{bad}"
+                );
+                assert!(
+                    crate::http_client::fetchable_host(bad, HostPolicy::AllowPrivate).is_ok(),
+                    "{bad}"
+                );
             }
         }
     }

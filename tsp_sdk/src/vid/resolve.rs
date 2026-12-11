@@ -24,7 +24,7 @@ pub async fn verify_vid_with_options(
     match parts.get(0..2) {
         Some([did::SCHEME, web::SCHEME]) => Ok((web::resolve(id, parts).await?, None)),
         Some([did::SCHEME, peer::SCHEME]) => Ok((peer::verify_did_peer(&parts)?, None)),
-        Some([did::SCHEME, webvh::SCHEME]) => webvh::resolve(id)
+        Some([did::SCHEME, webvh::SCHEME]) => webvh::resolve_with(id, options.host_policy)
             .await
             .map(|(vid, metadata)| (vid, Some(metadata))),
         Some([did::SCHEME, scid::SCHEME]) => scid::resolve(id, options)
