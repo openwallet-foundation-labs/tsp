@@ -56,7 +56,6 @@ tower-http = { workspace = true }
 urlencoding = "2.1"
 uuid = "1.17.0"
 rpassword = "7"
-humantime = "2.1.0"
 byte-unit = "5.1.6"
 
 [dev-dependencies]

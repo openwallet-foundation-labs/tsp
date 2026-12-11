@@ -634,10 +634,25 @@ fn parse_duration_allow_zero(value: &str, field: &str) -> Result<Duration, Error
         return Err(Error::Relationship(format!("{field} cannot be empty")));
     }
 
-    let duration = humantime::parse_duration(trimmed)
-        .map_err(|e| Error::Relationship(format!("invalid {field} '{value}': {e}")))?;
+    parse_duration(trimmed).ok_or_else(|| Error::Relationship(format!("invalid {field} '{value}'")))
+}
 
-    Ok(duration)
+/// Durations as `500ms`, `30s`, `2m`, `1h`, or several summed: `1h 30m`.
+fn parse_duration(text: &str) -> Option<Duration> {
+    let mut total = Duration::ZERO;
+    for part in text.split_whitespace() {
+        let digits = part.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+        let unit = &part[digits.len()..];
+        let n: u64 = digits.parse().ok()?;
+        total += match unit {
+            "ms" => Duration::from_millis(n),
+            "s" | "sec" | "secs" => Duration::from_secs(n),
+            "m" | "min" | "mins" => Duration::from_secs(n * 60),
+            "h" | "hr" | "hrs" => Duration::from_secs(n * 3600),
+            _ => return None,
+        };
+    }
+    Some(total)
 }
 
 fn parse_duration_nonzero(value: &str, field: &str) -> Result<Duration, Error> {
