@@ -85,13 +85,16 @@ fn served_log(did: &str) -> Vec<serde_json::Value> {
 }
 
 /// Send `text` from `sender_alias` in `sender_wallet` to `receiver_did`, and receive it in
-/// `receiver_wallet`; the receiver is stopped by a timeout once the message has arrived.
+/// `receiver_wallet` within `seconds`; the receiver is stopped by the timeout once the message
+/// has arrived. A post-quantum round trip over the public transport needs more than the
+/// classical two on a slow runner.
 fn send_and_receive(
     sender_wallet: &str,
     sender_alias: &str,
     receiver_wallet: &str,
     receiver_did: &str,
     text: &str,
+    seconds: u64,
 ) {
     thread::scope(|s| {
         s.spawn(|| {
@@ -112,7 +115,7 @@ fn send_and_receive(
         s.spawn(|| {
             let mut cmd: Command = tsp();
             cmd.args(["--wallet", receiver_wallet, "receive", receiver_did])
-                .timeout(Duration::from_secs(2))
+                .timeout(Duration::from_secs(seconds))
                 .assert()
                 .stdout(predicate::str::contains(text))
                 .failure();
@@ -562,6 +565,7 @@ fn test_post_quantum_webvh_over_the_cli() {
         &receiver_wallet,
         &bar_did,
         "signed by a lattice",
+        10,
     );
 
     // rotation keeps the type: the second entry is signed with ML-DSA-65 too
@@ -575,6 +579,7 @@ fn test_post_quantum_webvh_over_the_cli() {
         &receiver_wallet,
         &bar_did,
         "signed after rotating",
+        10,
     );
 
     // a classical did:webvh moves to ML-DSA-65 update keys: the entry committing the
