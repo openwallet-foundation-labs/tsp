@@ -41,6 +41,9 @@ async = [
 resolve = ["serialize", "dep:reqwest", "dep:tsp_webvh"]
 # verify did:webvh logs with Affinidi's `didwebvh-rs` instead of the crate's own verifier
 webvh-didwebvh-rs = ["tsp_webvh/backend-didwebvh-rs"]
+# the crate's own verifier over AWS-LC instead of RustCrypto; `-fips` over the validated module
+webvh-aws-lc-rs = ["tsp_webvh/crypto-aws-lc-rs"]
+webvh-aws-lc-rs-fips = ["tsp_webvh/crypto-aws-lc-rs-fips"]
 serialize = ["dep:serde_with"]
 use_local_certificate = []
 postgres = ["async", "aries-askar/postgres"]

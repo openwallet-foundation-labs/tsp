@@ -378,3 +378,73 @@ fn a_documents_proofs_say_who_signed_it() {
     doc.insert("hello".into(), json!("there"));
     assert!(proof::verify_all(&RustCrypto, &doc, &Policy::default().entry_suites).is_err());
 }
+
+#[cfg(all(feature = "backend-native", feature = "crypto-aws-lc-rs"))]
+#[tokio::test]
+async fn the_native_verifier_over_aws_lc_passes_every_scenario() {
+    exercise(&tsp_webvh::NativeVerifier::with_crypto(
+        tsp_webvh::crypto::AwsLcCrypto,
+    ))
+    .await;
+}
+
+/// The two cryptographies compute the same hash data and accept each other's proofs.
+#[cfg(feature = "crypto-aws-lc-rs")]
+#[test]
+fn rustcrypto_and_aws_lc_agree() {
+    use tsp_webvh::crypto::{AwsLcCrypto, Crypto, hash_data};
+    for suite in [Cryptosuite::EddsaJcs2022, Cryptosuite::Mldsa65Jcs2024] {
+        assert_eq!(
+            RustCrypto.hash(suite, b"abc"),
+            AwsLcCrypto.hash(suite, b"abc")
+        );
+        assert_eq!(
+            hash_data(&RustCrypto, suite, "{}", "[]"),
+            hash_data(&AwsLcCrypto, suite, "{}", "[]")
+        );
+    }
+    let (ed, ml) = (
+        TestKey::generate(KeyType::Ed25519),
+        TestKey::generate(KeyType::MlDsa65),
+    );
+    let mut doc = Map::new();
+    doc.insert("hello".into(), json!("world"));
+    for key in [&ed, &ml] {
+        // written with RustCrypto's hashing, verified by AWS-LC, and the other way round
+        let p = write::proof(&RustCrypto, &doc, &key.multikey(), &write::now(), &|d| {
+            key.sign(d)
+        })
+        .unwrap();
+        let mut signed = doc.clone();
+        signed.insert("proof".into(), json!([p]));
+        let suites = Policy::default().entry_suites;
+        assert_eq!(
+            tsp_webvh::verify::proof::verify_all(&AwsLcCrypto, &signed, &suites).unwrap()[0]
+                .multikey,
+            key.multikey()
+        );
+        let p = write::proof(&AwsLcCrypto, &doc, &key.multikey(), &write::now(), &|d| {
+            key.sign(d)
+        })
+        .unwrap();
+        let mut signed = doc.clone();
+        signed.insert("proof".into(), json!([p]));
+        assert_eq!(
+            tsp_webvh::verify::proof::verify_all(&RustCrypto, &signed, &suites).unwrap()[0]
+                .multikey,
+            key.multikey()
+        );
+        // a wrong signature is refused by both
+        let mut bad = signed.clone();
+        bad["proof"][0]["proofValue"] = json!("z3MvGcVxzRzzMvGcVxzRzzMvGcVxzRzz");
+        assert!(tsp_webvh::verify::proof::verify_all(&AwsLcCrypto, &bad, &suites).is_err());
+        assert!(tsp_webvh::verify::proof::verify_all(&RustCrypto, &bad, &suites).is_err());
+    }
+}
+
+/// Under the FIPS feature the validated module is the one in force, not the ordinary build.
+#[cfg(feature = "crypto-aws-lc-rs-fips")]
+#[test]
+fn the_fips_module_is_in_force() {
+    aws_lc_rs::try_fips_mode().expect("AWS-LC is in FIPS mode");
+}

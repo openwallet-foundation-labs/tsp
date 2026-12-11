@@ -247,3 +247,15 @@ fn the_url_scenarios_pass() {
     }
     assert!(checked >= 20, "only {checked} URL steps found");
 }
+
+/// Over AWS-LC the native verifier's outcomes are the native baseline's: the cryptography
+/// changes nothing a fixture can see.
+#[cfg(all(feature = "backend-native", feature = "crypto-aws-lc-rs"))]
+#[tokio::test]
+async fn the_native_verifier_over_aws_lc_matches_the_native_baseline() {
+    run(
+        &tsp_webvh::NativeVerifier::with_crypto(tsp_webvh::crypto::AwsLcCrypto),
+        "native",
+    )
+    .await;
+}

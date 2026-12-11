@@ -79,3 +79,48 @@ impl Crypto for RustCrypto {
         }
     }
 }
+
+/// The AWS-LC implementations: `aws-lc-rs` for SHA-2, Ed25519 and ML-DSA-65. With the
+/// crate's `crypto-aws-lc-rs-fips` feature the FIPS-validated module (`aws-lc-fips-sys`)
+/// stands behind it; without, the same library's non-FIPS build.
+#[cfg(feature = "crypto-aws-lc-rs")]
+pub use aws_lc::AwsLcCrypto;
+
+#[cfg(feature = "crypto-aws-lc-rs")]
+mod aws_lc {
+    use super::Crypto;
+    use crate::{Cryptosuite, Error, KeyType};
+    use aws_lc_rs::signature::{ED25519, ML_DSA_65, UnparsedPublicKey};
+
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct AwsLcCrypto;
+
+    impl Crypto for AwsLcCrypto {
+        fn hash(&self, suite: Cryptosuite, data: &[u8]) -> Vec<u8> {
+            let algorithm = match suite {
+                Cryptosuite::EddsaJcs2022 => &aws_lc_rs::digest::SHA256,
+                Cryptosuite::Mldsa65Jcs2024 => &aws_lc_rs::digest::SHA384,
+            };
+            aws_lc_rs::digest::digest(algorithm, data).as_ref().to_vec()
+        }
+
+        fn verify(
+            &self,
+            suite: Cryptosuite,
+            public_key: &[u8],
+            data: &[u8],
+            signature: &[u8],
+        ) -> Result<(), Error> {
+            let outcome = match suite.key_type() {
+                KeyType::Ed25519 => {
+                    UnparsedPublicKey::new(&ED25519, public_key).verify(data, signature)
+                }
+                // pure ML-DSA with an empty context, as the suite and the SDK's signer use it
+                KeyType::MlDsa65 => {
+                    UnparsedPublicKey::new(&ML_DSA_65, public_key).verify(data, signature)
+                }
+            };
+            outcome.map_err(|_| Error::Proof(format!("the {suite} signature does not verify")))
+        }
+    }
+}

@@ -171,11 +171,17 @@ pub struct UpdateResult {
     pub next_update_kid: String,
 }
 
-/// The implementation this SDK verifies logs with: the crate's own verifier, or Affinidi's
-/// `didwebvh-rs` when the feature `webvh-didwebvh-rs` says so.
-#[cfg(not(feature = "webvh-didwebvh-rs"))]
+/// The implementation this SDK verifies logs with: the crate's own verifier over RustCrypto,
+/// over AWS-LC when the feature `webvh-aws-lc-rs` says so, or Affinidi's `didwebvh-rs` when
+/// `webvh-didwebvh-rs` does.
+#[cfg(not(any(feature = "webvh-didwebvh-rs", feature = "webvh-aws-lc-rs")))]
 fn verifier() -> tsp_webvh::NativeVerifier {
     tsp_webvh::NativeVerifier::new()
+}
+
+#[cfg(all(feature = "webvh-aws-lc-rs", not(feature = "webvh-didwebvh-rs")))]
+fn verifier() -> tsp_webvh::NativeVerifier<tsp_webvh::crypto::AwsLcCrypto> {
+    tsp_webvh::NativeVerifier::with_crypto(tsp_webvh::crypto::AwsLcCrypto)
 }
 
 #[cfg(feature = "webvh-didwebvh-rs")]
