@@ -1,35 +1,35 @@
-#[cfg(any(feature = "nacl", not(feature = "pq")))]
+#[cfg(feature = "nacl")]
 fn main() {
     eprintln!(
-        "`guardrail_pq` is only meaningful when built with `pq` and without `nacl`.\n\
+        "`guardrail_pq` is only meaningful when built without `nacl`.\n\
 \n\
 Run it with:\n\
-  cargo bench -p tsp_sdk --bench guardrail_pq --no-default-features --features pq,resolve\n"
+  cargo bench -p tsp_sdk --bench guardrail_pq --no-default-features --features resolve\n"
     );
     std::process::exit(2);
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 use gungraun::{
     LibraryBenchmarkConfig, OutputFormat, library_benchmark, library_benchmark_group, main,
 };
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 mod bench_utils;
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 use bench_utils::seeded_bytes;
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 use std::hint::black_box;
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 use tsp_sdk::{OwnedVid, definitions::Payload};
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 struct SealOpenCase {
     alice: OwnedVid,
     bob: OwnedVid,
     payload: Vec<u8>,
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 fn setup_seal_open(_benchmark_id: &'static str, payload_len: usize) -> SealOpenCase {
     let transport = "tcp://127.0.0.1:13371";
     SealOpenCase {
@@ -47,7 +47,7 @@ fn setup_seal_open(_benchmark_id: &'static str, payload_len: usize) -> SealOpenC
     }
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 #[library_benchmark]
 #[bench::direct_0b(
     args = ("guardrail.crypto.seal_open.hpke_pq.direct.0B", 0),
@@ -79,13 +79,13 @@ fn guardrail_crypto_seal_open_hpke_pq(case: SealOpenCase) -> usize {
     black_box(opened.as_bytes().len())
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 struct SignVerifyCase {
     alice: OwnedVid,
     payload: Vec<u8>,
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 fn setup_sign_verify(_benchmark_id: &'static str, payload_len: usize) -> SignVerifyCase {
     SignVerifyCase {
         alice: bench_utils::deterministic_owned_vid_mldsa65_x25519kyber768(
@@ -97,7 +97,7 @@ fn setup_sign_verify(_benchmark_id: &'static str, payload_len: usize) -> SignVer
     }
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 #[library_benchmark]
 #[bench::direct_0b(
     args = ("guardrail.crypto.sign_verify.mldsa65.direct.0B", 0),
@@ -125,7 +125,7 @@ fn guardrail_crypto_sign_verify_mldsa65(case: SignVerifyCase) -> usize {
     black_box(payload.len())
 }
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 library_benchmark_group!(
     name = guardrail_pq;
     benchmarks =
@@ -133,7 +133,7 @@ library_benchmark_group!(
         guardrail_crypto_sign_verify_mldsa65
 );
 
-#[cfg(all(feature = "pq", not(feature = "nacl")))]
+#[cfg(not(feature = "nacl"))]
 main!(
     config = LibraryBenchmarkConfig::default().output_format({
         let mut output_format = OutputFormat::default();

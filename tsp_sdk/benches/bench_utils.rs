@@ -42,7 +42,6 @@ pub fn deterministic_owned_vid_ed25519_x25519(
     serde_json::from_str(&json).expect("deterministic OwnedVid must deserialize")
 }
 
-#[cfg(feature = "pq")]
 #[allow(dead_code)]
 pub fn deterministic_owned_vid_mldsa65_x25519kyber768(
     id: &str,

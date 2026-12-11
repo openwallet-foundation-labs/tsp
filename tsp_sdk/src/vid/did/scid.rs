@@ -576,7 +576,7 @@ mod tests {
     /// A did:scid whose source is a did:webvh with ML-DSA-65 message and update keys: the
     /// source's first entry carries the ML-DSA-65 cryptosuite, resolves as any did:webvh, and
     /// records the ML-DSA-65 update key the presented identifier rests on.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "async", not(target_arch = "wasm32")))]
     #[tokio::test]
     async fn a_did_scid_over_a_post_quantum_webvh_source() {
         use crate::definitions::{VidEncryptionKeyType, VidSignatureKeyType};
