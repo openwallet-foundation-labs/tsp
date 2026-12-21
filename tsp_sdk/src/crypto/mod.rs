@@ -868,13 +868,19 @@ pub fn gen_sign_keypair() -> (PrivateSigningKeyData, PublicVerificationKeyData) 
     gen_sign_keypair_for(default_signature_key_type())
 }
 
+/// The OS generator as the dalek crates want it: they take `rand_core` 0.10, a major
+/// ahead of the `rand` this crate seeds its own generators from.
+pub(crate) fn os_rng() -> impl ed25519_dalek::rand_core::CryptoRng {
+    ed25519_dalek::rand_core::UnwrapErr(getrandom_04::SysRng)
+}
+
 /// Generate a new signing / verification key pair for an explicit key type.
 pub fn gen_sign_keypair_for(
     key_type: VidSignatureKeyType,
 ) -> (PrivateSigningKeyData, PublicVerificationKeyData) {
     match key_type {
         VidSignatureKeyType::Ed25519 => {
-            let sigkey = ed25519_dalek::SigningKey::generate(&mut OsRng);
+            let sigkey = ed25519_dalek::SigningKey::generate(&mut os_rng());
 
             (
                 sigkey.to_bytes().to_vec().into(),

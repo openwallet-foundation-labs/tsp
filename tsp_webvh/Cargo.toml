@@ -45,4 +45,5 @@ chrono = { workspace = true, features = ["wasmbind"] }
 
 [dev-dependencies]
 tokio = { workspace = true }
-rand = { workspace = true }
+# the OS generator for `ed25519-dalek`, which takes `rand_core` 0.10
+getrandom = { version = "0.4.2", features = ["sys_rng"] }

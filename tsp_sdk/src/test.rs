@@ -1495,7 +1495,7 @@ impl crate::SecureArea for std::sync::Arc<FakeRemote> {
         key_type: crate::KeyType,
     ) -> Result<crate::KeyInfo, crate::SecureAreaError> {
         assert_eq!(key_type, crate::KeyType::Ed25519);
-        let key = ed25519_dalek::SigningKey::generate(&mut rand_core::OsRng);
+        let key = ed25519_dalek::SigningKey::generate(&mut crate::crypto::os_rng());
         let public = key.verifying_key().to_bytes().to_vec();
         let name = crate::secure_area::key_name(key_type, &public);
         // the remote's own handle, not the public key

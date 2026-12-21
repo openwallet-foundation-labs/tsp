@@ -19,5 +19,17 @@ allow = [
     "BSD-2-Clause"
 ]
 
+[sources]
+# askar 0.6, which fixed the dependencies behind several advisories, is on GitHub only: its
+# project has not published to crates.io since 0.4.6
+allow-git = ["https://github.com/digital-credential-frameworks/askar"]
+
 [advisories]
-ignore = []
+ignore = [
+  # curve25519-dalek 4.x is held only by crypto_box 0.9.1, whose dalek 5 release is still
+  # unpublished. The bug is in the AVX-512 backend, which 4.x selects only under a nightly
+  # compiler on an AVX-512 CPU; every build here is stable, except fuzzing, which is not shipped.
+  { id = "RUSTSEC-2026-0620", reason = "crypto_box 0.9.1 pins curve25519-dalek 4; its AVX-512 backend needs nightly, and all builds here are stable" },
+  # chrono is pulled in by askar-storage and sqlx as well as this workspace; nothing to upgrade to.
+  { id = "RUSTSEC-2026-0543", reason = "unmaintained, no replacement: askar-storage and sqlx depend on chrono too" },
+]
