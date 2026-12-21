@@ -740,7 +740,7 @@ mod tests {
         .unwrap();
 
         let enc_key = area.generate(KeyType::X25519).unwrap();
-        let other = x25519_dalek::StaticSecret::random_from_rng(rand::rngs::OsRng);
+        let other = x25519_dalek::StaticSecret::random_from_rng(&mut crate::crypto::os_rng());
         let theirs = other.diffie_hellman(&x25519_dalek::PublicKey::from(
             <[u8; 32]>::try_from(enc_key.public.as_slice()).unwrap(),
         ));

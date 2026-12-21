@@ -15,7 +15,7 @@ impl TestKey {
     fn generate(key_type: KeyType) -> Self {
         match key_type {
             KeyType::Ed25519 => TestKey::Ed25519(Box::new(ed25519_dalek::SigningKey::generate(
-                &mut rand::rngs::OsRng,
+                &mut ed25519_dalek::rand_core::UnwrapErr(getrandom::SysRng),
             ))),
             KeyType::MlDsa65 => TestKey::MlDsa65(Box::new(
                 <ml_dsa::SigningKey<ml_dsa::MlDsa65> as ml_dsa::Generate>::generate(),
